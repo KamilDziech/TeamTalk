@@ -58,18 +58,17 @@ import kotlinx.coroutines.launch
 /** Akcent modułu Protokół (kafelek, zakładki, przyciski) — jak w makiecie. */
 val ProtocolTeal = Color(0xFF2DD4BF)
 
-private val CLOSED = setOf("done", "na")
-
 /**
- * „Do wykonania ⇄ Wykonano" (moduł Protokoły, makieta ekr. 05 i 11).
+ * „Do wykonania ⇄ Wykonano" (moduł Protokoły, makieta V2·1 i V2·2): kafel „TERAZ”
+ * z częścią wspólną i foldery grup; folder z kompletem przechodzi do „Wykonano”.
  * Przesunięcie w poziomie zmienia TYLKO ekran — nigdy nic nie zatwierdza
  * (rękawice). Zatwierdza się przyciskiem na planszy punktu.
  */
 @Composable
 fun ProtocolScreen(
     onNavigateBack: () -> Unit,
-    onOpenItem: (String) -> Unit,
     onOpenSite: () -> Unit,
+    onOpenFolder: (pairKey: String, group: String) -> Unit,
     vm: ProtocolViewModel,
 ) {
     val state by vm.state.collectAsState()
@@ -87,8 +86,10 @@ fun ProtocolScreen(
         }
         val pager = rememberPagerState { 2 }
         val scope = rememberCoroutineScope()
-        val open = s.pairs.sumOf { p -> p.items.count { it.status !in CLOSED } }
-        val closed = s.pairs.sumOf { p -> p.items.count { it.status in CLOSED } }
+        // Liczniki zakładek = kafle (część wspólna + foldery), jak w makiecie V2.
+        val folders = s.pairs.flatMap { foldersOf(it) }
+        val open = folders.count { !it.closed } + if (s.site.confirmed) 0 else 1
+        val closed = folders.count { it.closed } + if (s.site.confirmed) 1 else 0
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
             Header(s, pending)
             Spacer(Modifier.height(8.dp))
@@ -99,7 +100,7 @@ fun ProtocolScreen(
                     text = { Text("Wykonano · $closed") })
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                if (page == 0) TodoPage(s, vm, onOpenItem, onOpenSite) else DonePage(s, vm, onOpenItem, onOpenSite)
+                if (page == 0) TodoPage(s, vm, onOpenSite, onOpenFolder) else DonePage(s, vm, onOpenSite, onOpenFolder)
             }
         }
     }
@@ -140,64 +141,67 @@ private fun Header(s: StageProtocolDto, pending: Int) {
 }
 
 @Composable
-private fun TodoPage(s: StageProtocolDto, vm: ProtocolViewModel, onOpenItem: (String) -> Unit, onOpenSite: () -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (!s.site.confirmed) {
-            item(key = "site") {
-                SiteCard(
-                    title = "Część wspólna budowy",
-                    sub = "${s.site.missing} do potwierdzenia — gruz, brama, klucze, prąd",
-                    color = Orange600,
-                    onClick = onOpenSite,
-                )
-            }
-        }
+private fun TodoPage(
+    s: StageProtocolDto,
+    vm: ProtocolViewModel,
+    onOpenSite: () -> Unit,
+    onOpenFolder: (String, String) -> Unit,
+) {
+    LazyColumn(contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!s.site.confirmed) item(key = "site") { SiteHero(s.site, onOpenSite) }
         for (pair in s.pairs) {
-            val open = pair.items.filter { it.status !in CLOSED }
-            item(key = "h-${pair.key}") { PairHeader(pair) }
-            if (pair.templates.any { it.repeat == "fitting" }) {
-                item(key = "fit-${pair.key}") { FittingBar(pair, vm) }
-            }
+            val open = foldersOf(pair).filterNot { it.closed }
+            if (s.pairs.size > 1) item(key = "h-${pair.key}") { PairHeader(pair) }
             if (open.isEmpty()) {
                 item(key = "empty-${pair.key}") {
                     Text(
-                        if (pair.status == "approved") "Etap zatwierdzony." else "Wszystko wykonane — zatwierdzenie na ekranie „Wykonano”.",
+                        if (pair.status == "approved") "${pair.title}: etap zatwierdzony." else "${pair.title}: wszystko wykonane — zatwierdzenie na ekranie „Wykonano”.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(8.dp),
                     )
                 }
             }
-            items(open, key = { "i-${it.target}" }) { ItemRow(it, onClick = { onOpenItem(it.target) }) }
+            items(open.chunked(2), key = { row -> "t-${pair.key}-" + row.joinToString("|") { it.group } }) { row ->
+                FolderRow(row, vm) { f -> onOpenFolder(pair.key, f.group) }
+            }
         }
         item { Spacer(Modifier.height(32.dp)) }
     }
 }
 
 @Composable
-private fun DonePage(s: StageProtocolDto, vm: ProtocolViewModel, onOpenItem: (String) -> Unit, onOpenSite: () -> Unit) {
+private fun DonePage(
+    s: StageProtocolDto,
+    vm: ProtocolViewModel,
+    onOpenSite: () -> Unit,
+    onOpenFolder: (String, String) -> Unit,
+) {
     var confirm by remember { mutableStateOf<SpPairDto?>(null) }
-    LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (s.site.confirmed) {
-            item(key = "site") {
-                SiteCard("Część wspólna budowy", "potwierdzona przez tę ekipę", EkotakGreen, onOpenSite)
-            }
-        }
+    LazyColumn(contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (s.site.confirmed) item(key = "site") { SiteHero(s.site, onOpenSite) }
         for (pair in s.pairs) {
-            val done = pair.items.filter { it.status in CLOSED }
-            item(key = "h-${pair.key}") { PairHeader(pair) }
-            items(done, key = { "d-${it.target}" }) { ItemRow(it, onClick = { onOpenItem(it.target) }, by = vm.nameOf(it.doneBy ?: it.na?.by)) }
+            val done = foldersOf(pair).filter { it.closed }
+            if (s.pairs.size > 1 || done.isNotEmpty()) item(key = "h-${pair.key}") { PairHeader(pair) }
+            items(done.chunked(2), key = { row -> "d-${pair.key}-" + row.joinToString("|") { it.group } }) { row ->
+                FolderRow(row, vm) { f -> onOpenFolder(pair.key, f.group) }
+            }
             if (pair.status == "ready" && s.me.canApprove) {
                 item(key = "ap-${pair.key}") {
                     Button(
                         onClick = { confirm = pair },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EkotakGreen, contentColor = Color.Black),
                     ) { Text("Zatwierdź ${pair.title} (lider)", fontWeight = FontWeight.Bold) }
                 }
             } else if (pair.status == "ready") {
                 item(key = "ap-${pair.key}") {
                     Text("Gotowe — czeka na zatwierdzenie lidera.", style = MaterialTheme.typography.bodySmall, color = Orange600,
+                        modifier = Modifier.padding(8.dp))
+                }
+            } else if (pair.status == "approved") {
+                item(key = "ap-${pair.key}") {
+                    Text("Etap zatwierdzony: ${vm.nameOf(pair.approvedBy)}", style = MaterialTheme.typography.bodySmall, color = EkotakGreen,
                         modifier = Modifier.padding(8.dp))
                 }
             }
@@ -227,26 +231,8 @@ private fun DonePage(s: StageProtocolDto, vm: ProtocolViewModel, onOpenItem: (St
 }
 
 @Composable
-private fun SiteCard(title: String, sub: String, color: Color, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = color)
-        }
-        Text("›", style = MaterialTheme.typography.titleLarge)
-    }
-}
-
-@Composable
 private fun PairHeader(pair: SpPairDto) {
-    Column(Modifier.padding(top = 8.dp, start = 2.dp)) {
+    Column(Modifier.padding(top = 4.dp, start = 2.dp)) {
         Row {
             Text(pair.title.uppercase(), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -254,22 +240,6 @@ private fun PairHeader(pair: SpPairDto) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         pair.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = SyncBlue) }
-    }
-}
-
-/** Złączki: numer kolejny jak marker na budowie; „Połącz" = jedno zdjęcie na dwa numery. */
-@Composable
-private fun FittingBar(pair: SpPairDto, vm: ProtocolViewModel) {
-    val next = (pair.fittings.flatMap { it.numbers }.maxOrNull() ?: 0) + 1
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = { vm.addFitting(pair, joined = true) }, modifier = Modifier.weight(1f).height(48.dp)) {
-            Text("Połącz $next i ${next + 1}")
-        }
-        Button(
-            onClick = { vm.addFitting(pair, joined = false) },
-            modifier = Modifier.weight(1f).height(48.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ProtocolTeal, contentColor = Color.Black),
-        ) { Text("+ Złączka $next", fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -299,42 +269,3 @@ fun needIcons(i: SpItemDto): String = listOfNotNull(
     if (i.compliance != null) "zgodność z umową" else null,
     if (i.kind in setOf("number", "text", "choice")) "odpowiedź" else null,
 ).joinToString(" · ")
-
-@Composable
-private fun ItemRow(item: SpItemDto, onClick: () -> Unit, by: String? = null) {
-    val color = statusColor(item.status)
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .clickable(onClick = onClick)
-            .padding(end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(4.dp).height(56.dp).background(color))
-        Text(item.code, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(34.dp).padding(start = 8.dp))
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(
-                item.label + if (item.instanceLabel.isNotBlank()) " — ${item.instanceLabel}" else "",
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val sub = when {
-                item.locked -> "🔒 po wszystkich pozostałych punktach"
-                item.status == "fix" -> "do poprawy: ${item.fix?.comment.orEmpty()}"
-                item.status == "nc_pending" -> "⚠ niezgodność czeka na biuro"
-                by != null && item.status == "na" -> "nie dotyczy: ${item.na?.reason.orEmpty()}"
-                by != null -> "$by · ${item.doneAt?.take(16)?.replace('T', ' ').orEmpty()}"
-                else -> needIcons(item)
-            }
-            Text(sub, style = MaterialTheme.typography.labelSmall,
-                color = if (item.status in setOf("fix", "nc_pending")) Red600 else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (item.need.total > 0) {
-            Text("${item.need.have}/${item.need.total}", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}

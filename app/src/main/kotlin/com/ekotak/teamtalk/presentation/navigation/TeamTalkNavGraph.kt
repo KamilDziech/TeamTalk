@@ -51,6 +51,8 @@ import com.ekotak.teamtalk.presentation.assistant.AssistantScreen
 import com.ekotak.teamtalk.presentation.home.ModulePlaceholderScreen
 import com.ekotak.teamtalk.presentation.installations.JobPackingScreen
 import com.ekotak.teamtalk.presentation.installations.JobProtocolScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolFittingScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolFolderScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolItemScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolSiteScreen
@@ -615,8 +617,48 @@ private fun MainScreen(
                     val jobId = entry.arguments?.getString("jobId").orEmpty()
                     ProtocolScreen(
                         onNavigateBack = { navController.popBackStack() },
-                        onOpenItem = { target -> navController.navigate("protocol/$jobId/punkt?t=${Uri.encode(target)}") },
                         onOpenSite = { navController.navigate("protocol/$jobId/budowa") },
+                        onOpenFolder = { pairKey, group ->
+                            navController.navigate("protocol/$jobId/folder?p=${Uri.encode(pairKey)}&g=${Uri.encode(group)}")
+                        },
+                        vm = hiltViewModel(parent),
+                    )
+                }
+                composable(
+                    route = "protocol/{jobId}/folder?p={pairKey}&g={group}",
+                    arguments = listOf(
+                        navArgument("pairKey") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("group") { type = NavType.StringType; defaultValue = "" },
+                    ),
+                ) { entry ->
+                    val parent = remember(entry) { navController.getBackStackEntry("protocol/{jobId}") }
+                    val jobId = entry.arguments?.getString("jobId").orEmpty()
+                    val pairKey = entry.arguments?.getString("pairKey").orEmpty()
+                    ProtocolFolderScreen(
+                        pairKey = pairKey,
+                        group = entry.arguments?.getString("group").orEmpty(),
+                        onNavigateBack = { navController.popBackStack() },
+                        onOpenItem = { target -> navController.navigate("protocol/$jobId/punkt?t=${Uri.encode(target)}") },
+                        onOpenFitting = { instance ->
+                            navController.navigate("protocol/$jobId/zlaczka?p=${Uri.encode(pairKey)}&i=${Uri.encode(instance)}")
+                        },
+                        vm = hiltViewModel(parent),
+                    )
+                }
+                composable(
+                    route = "protocol/{jobId}/zlaczka?p={pairKey}&i={instance}",
+                    arguments = listOf(
+                        navArgument("pairKey") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("instance") { type = NavType.StringType; defaultValue = "" },
+                    ),
+                ) { entry ->
+                    val parent = remember(entry) { navController.getBackStackEntry("protocol/{jobId}") }
+                    val jobId = entry.arguments?.getString("jobId").orEmpty()
+                    ProtocolFittingScreen(
+                        pairKey = entry.arguments?.getString("pairKey").orEmpty(),
+                        instance = entry.arguments?.getString("instance").orEmpty(),
+                        onNavigateBack = { navController.popBackStack() },
+                        onOpenItem = { target -> navController.navigate("protocol/$jobId/punkt?t=${Uri.encode(target)}") },
                         vm = hiltViewModel(parent),
                     )
                 }

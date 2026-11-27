@@ -176,12 +176,14 @@ class ProtocolViewModel @Inject constructor(
 
     // ── złączki i etap ──────────────────────────────────────────────────────
 
-    /** Następna złączka (numer kolejny — zgodny z markerem na budowie). */
-    fun addFitting(pair: SpPairDto, joined: Boolean) {
+    /**
+     * Następna złączka (numer kolejny — zgodny z markerem na budowie). Zawsze
+     * JEDNA: łączenie dwóch złączek na jednym zdjęciu wycofane (user 2026-11-27).
+     */
+    fun addFitting(pair: SpPairDto) {
         val next = (pair.fittings.flatMap { it.numbers }.maxOrNull() ?: 0) + 1
-        val numbers = if (joined) listOf(next, next + 1) else listOf(next)
         send("fitting.add", pair.nodeId, buildJsonObject {
-            put("numbers", JsonArray(numbers.map { JsonPrimitive(it) }))
+            put("numbers", JsonArray(listOf(JsonPrimitive(next))))
         })
     }
 

@@ -165,7 +165,8 @@ fun rememberProtocolCapture(
 
 /** Miniatura dowodu: zdjęcie z kolejki albo z serwera; film i głos jako znak. */
 @Composable
-fun EvidenceThumb(vm: ProtocolViewModel, fileId: String, kind: String, size: Dp = 72.dp) {
+fun EvidenceThumb(vm: ProtocolViewModel, fileId: String, kind: String, size: Dp = 72.dp, modifier: Modifier? = null) {
+    val box = modifier ?: Modifier.size(size)
     val shape = RoundedCornerShape(8.dp)
     val image by produceState<ImageBitmap?>(null, fileId) {
         if (kind != "photo") return@produceState
@@ -180,12 +181,12 @@ fun EvidenceThumb(vm: ProtocolViewModel, fileId: String, kind: String, size: Dp 
         }
     }
     Box(
-        modifier = Modifier.size(size).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = box.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         val img = image
         when {
-            img != null -> Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+            img != null -> Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = box)
             kind == "video" -> Text("▶", style = MaterialTheme.typography.titleLarge)
             kind == "audio" -> Text("🎤", style = MaterialTheme.typography.titleLarge)
             else -> Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
