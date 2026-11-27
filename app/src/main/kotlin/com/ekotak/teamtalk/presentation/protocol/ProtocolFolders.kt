@@ -269,7 +269,7 @@ fun FolderTile(f: ProtocolFolder, vm: ProtocolViewModel, modifier: Modifier, onC
         val thumbs = f.items.mapNotNull(::firstPhoto).take(3)
         if (thumbs.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                thumbs.forEach { ev -> EvidenceThumb(vm, ev.fileId, ev.kind, 30.dp) }
+                thumbs.forEach { ev -> EvidenceThumb(vm, ev.fileId, ev.kind, 30.dp, zoom = false) }
             }
         }
     }
@@ -509,7 +509,7 @@ private fun FittingTile(items: List<SpItemDto>, vm: ProtocolViewModel, modifier:
             items.forEach { i ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     val ev = firstPhoto(i)
-                    if (ev != null) EvidenceThumb(vm, ev.fileId, ev.kind, 56.dp)
+                    if (ev != null) EvidenceThumb(vm, ev.fileId, ev.kind, 56.dp, zoom = false)
                     else Box(
                         Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center,
@@ -599,7 +599,7 @@ private fun FittingSlot(pair: SpPairDto, item: SpItemDto, vm: ProtocolViewModel,
     val point = "${item.code}, ${item.instanceLabel}"
     val ev = firstPhoto(item)
     var redo by remember { mutableStateOf<String?>(null) }
-    val capture = rememberProtocolCapture(vm, pair.title, point) { id, kind, source ->
+    val capture = rememberProtocolCapture(vm, pair.title, point, onCancel = { redo = null }) { id, kind, source ->
         vm.evidence(item.target, id, kind, source)
         // „Zrób ponownie": stare zdjęcie zastępujemy dopiero, gdy nowe jest zrobione.
         redo?.let { old -> vm.replace(item.target, old) }

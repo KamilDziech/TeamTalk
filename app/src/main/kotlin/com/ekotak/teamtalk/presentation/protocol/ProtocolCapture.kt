@@ -16,6 +16,20 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +95,8 @@ fun rememberProtocolCapture(
     vm: ProtocolViewModel,
     pairTitle: String,
     point: String,
+    /** Aparat/galeria zamknięte bez wyboru — np. „Zastąp” zostawia wtedy obecny dowód. */
+    onCancel: () -> Unit = {},
     onAdded: (fileId: String, kind: String, source: String) -> Unit,
 ): ProtocolCapture {
     val context = LocalContext.current
@@ -92,10 +108,10 @@ fun rememberProtocolCapture(
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = photoFile ?: return@rememberLauncherForActivityResult
-        if (ok) vm.addPhoto(f, "camera", pairTitle, point) { id -> onAdded(id, "photo", "camera") } else f.delete()
+        if (ok) vm.addPhoto(f, "camera", pairTitle, point) { id -> onAdded(id, "photo", "camera") } else { f.delete(); onCancel() }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
+        if (uri == null) { onCancel(); return@rememberLauncherForActivityResult }
         scope.launch {
             val f = vm.copyFromUri(uri, "jpg") ?: return@launch
             vm.addPhoto(f, "gallery", pairTitle, point) { id -> onAdded(id, "photo", "gallery") }
@@ -103,7 +119,7 @@ fun rememberProtocolCapture(
     }
     val videoLauncher = rememberLauncherForActivityResult(CaptureShortVideo()) { ok ->
         val f = videoFile ?: return@rememberLauncherForActivityResult
-        if (ok) vm.addMedia(f, "video", "video/mp4", "camera") { id -> onAdded(id, "video", "camera") } else f.delete()
+        if (ok) vm.addMedia(f, "video", "video/mp4", "camera") { id -> onAdded(id, "video", "camera") } else { f.delete(); onCancel() }
     }
 
     fun uriFor(f: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
@@ -163,33 +179,87 @@ fun rememberProtocolCapture(
     )
 }
 
-/** Miniatura dowodu: zdjęcie z kolejki albo z serwera; film i głos jako znak. */
+/** Wczytanie zdjęcia z kolejki albo serwera, przeskalowane tak, by dłuższy bok miał ok. [maxSide] px. */
+private suspend fun loadBitmap(vm: ProtocolViewModel, fileId: String, maxSide: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+    val f = vm.fileContent(fileId) ?: return@withContext null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(f.absolutePath, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+    BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+}
+
+/**
+ * Miniatura dowodu: zdjęcie z kolejki albo z serwera; film i głos jako znak.
+ * Dotknięcie zdjęcia ([zoom]) otwiera je na pełnym ekranie z przyciskiem zamknięcia.
+ */
 @Composable
-fun EvidenceThumb(vm: ProtocolViewModel, fileId: String, kind: String, size: Dp = 72.dp, modifier: Modifier? = null) {
+fun EvidenceThumb(
+    vm: ProtocolViewModel,
+    fileId: String,
+    kind: String,
+    size: Dp = 72.dp,
+    modifier: Modifier? = null,
+    zoom: Boolean = true,
+) {
     val box = modifier ?: Modifier.size(size)
     val shape = RoundedCornerShape(8.dp)
+    var open by remember { mutableStateOf(false) }
     val image by produceState<ImageBitmap?>(null, fileId) {
         if (kind != "photo") return@produceState
-        value = withContext(Dispatchers.IO) {
-            val f = vm.fileContent(fileId) ?: return@withContext null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.absolutePath, bounds)
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 240) sample *= 2
-            BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-                ?.asImageBitmap()
-        }
+        value = loadBitmap(vm, fileId, if (modifier != null) 640 else 240)
     }
     Box(
-        modifier = box.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+        modifier = box.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+            .then(if (zoom && kind == "photo") Modifier.clickable { open = true } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         val img = image
         when {
-            img != null -> Image(img, contentDescription = null, contentScale = ContentScale.Crop, modifier = box)
+            img != null -> Image(img, contentDescription = "Zdjęcie dowodu", contentScale = ContentScale.Crop, modifier = box)
             kind == "video" -> Text("▶", style = MaterialTheme.typography.titleLarge)
             kind == "audio" -> Text("🎤", style = MaterialTheme.typography.titleLarge)
             else -> Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (open) PhotoViewer(vm, fileId) { open = false }
+}
+
+/** Zdjęcie na pełnym ekranie: dopasowane do ekranu, szczypanie przybliża, ✕ i „wstecz” zamykają. */
+@Composable
+fun PhotoViewer(vm: ProtocolViewModel, fileId: String, onClose: () -> Unit) {
+    val image by produceState<ImageBitmap?>(null, fileId) { value = loadBitmap(vm, fileId, 2048) }
+    var scale by remember { mutableStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        offset = if (scale == 1f) Offset.Zero else offset + pan
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; offset = Offset.Zero })
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val img = image
+            if (img == null) CircularProgressIndicator(color = Color.White)
+            else Image(
+                img,
+                contentDescription = "Zdjęcie dowodu",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer(
+                    scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y,
+                ),
+            )
+            Box(
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).size(48.dp)
+                    .clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) { Text("✕", color = Color.White, style = MaterialTheme.typography.titleLarge) }
         }
     }
 }

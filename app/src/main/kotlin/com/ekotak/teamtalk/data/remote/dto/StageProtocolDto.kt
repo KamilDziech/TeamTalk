@@ -107,7 +107,7 @@ data class SpEvidenceDto(
 )
 
 @Serializable
-data class SpTextDto(val text: String = "", val by: String = "", val at: String = "")
+data class SpTextDto(val text: String = "", val by: String = "", val at: String = "", val replaced: Boolean = false)
 
 @Serializable
 data class SpComplianceDto(val ok: Boolean = true, val note: String = "", val by: String = "", val at: String = "")

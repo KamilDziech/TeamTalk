@@ -87,10 +87,12 @@ class ProtocolViewModel @Inject constructor(
     fun answer(target: String, value: String) =
         send("item.answer", target, buildJsonObject { put("value", value.trim()) })
 
-    fun note(target: String, text: String) =
+    /** Notatka; z [replaceAt] zastępuje notatkę o tym znaczniku czasu (stara zostaje w historii). */
+    fun note(target: String, text: String, replaceAt: String? = null) =
         send("item.evidence", target, buildJsonObject {
             put("files", JsonArray(emptyList()))
             put("text", text.trim())
+            if (replaceAt != null) put("replaceText", replaceAt)
         })
 
     fun compliance(target: String, ok: Boolean, note: String) =

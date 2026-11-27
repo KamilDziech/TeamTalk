@@ -41,7 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ekotak.teamtalk.data.ble.LeakTestRecorder
+import com.ekotak.teamtalk.data.remote.dto.SpEvidenceDto
 import com.ekotak.teamtalk.data.remote.dto.SpItemDto
+import com.ekotak.teamtalk.data.remote.dto.SpTextDto
 import com.ekotak.teamtalk.domain.montaz.LeakTest
 import com.ekotak.teamtalk.presentation.components.AppTopBar
 import com.ekotak.teamtalk.presentation.installations.LeakTestCard
@@ -74,7 +76,16 @@ fun ProtocolItemScreen(
         }
         val me = state?.me
         val point = "${item.code}${if (item.instanceLabel.isNotBlank()) ", ${item.instanceLabel}" else ""}"
-        val capture = rememberProtocolCapture(vm, pair.title, point) { id, kind, source -> vm.evidence(target, id, kind, source) }
+        // „Zastąp”: stary dowód oznaczamy jako zastąpiony DOPIERO, gdy nowy jest
+        // zrobiony/wybrany — anulowanie aparatu czy galerii zostawia obecny.
+        var replacing by remember { mutableStateOf<SpEvidenceDto?>(null) }
+        var pendingReplace by remember { mutableStateOf<String?>(null) }
+        var replacingText by remember { mutableStateOf<SpTextDto?>(null) }
+        val capture = rememberProtocolCapture(vm, pair.title, point, onCancel = { pendingReplace = null }) { id, kind, source ->
+            vm.evidence(target, id, kind, source)
+            pendingReplace?.let { old -> vm.replace(target, old) }
+            pendingReplace = null
+        }
         var naOpen by remember { mutableStateOf(false) }
         var rejectOpen by remember { mutableStateOf(false) }
         var textOpen by remember { mutableStateOf(false) }
@@ -138,7 +149,7 @@ fun ProtocolItemScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             EvidenceThumb(vm, ev.fileId, ev.kind, 84.dp)
                             Text(vm.nameOf(ev.by), style = MaterialTheme.typography.labelSmall)
-                            TextButton(onClick = { vm.replace(target, ev.fileId) }) { Text("Zastąp", style = MaterialTheme.typography.labelSmall) }
+                            if (!closed) TextButton(onClick = { replacing = ev }) { Text("Zastąp", style = MaterialTheme.typography.labelSmall) }
                         }
                     }
                 }
@@ -152,7 +163,15 @@ fun ProtocolItemScreen(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                item.texts.forEach { t -> Text("„${t.text}” — ${vm.nameOf(t.by)}", style = MaterialTheme.typography.bodySmall) }
+                item.texts.filterNot { it.replaced }.forEach { t ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("„${t.text}” — ${vm.nameOf(t.by)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        if (!closed) TextButton(onClick = { replacingText = t }) { Text("Zastąp", style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+                if (pendingReplace != null) {
+                    Text("Nowy dowód zastąpi poprzedni dopiero po zapisaniu.", style = MaterialTheme.typography.labelSmall, color = ProtocolTeal)
+                }
             }
 
             if (!closed && item.naAllowed) {
@@ -181,6 +200,35 @@ fun ProtocolItemScreen(
         }
         if (rejectOpen) ReasonDialog("Do poprawy", "Co poprawić?", onDismiss = { rejectOpen = false }) { r ->
             vm.reject(target, r); rejectOpen = false
+        }
+        replacing?.let { old ->
+            val pick: (() -> Unit) -> Unit = { start -> pendingReplace = old.fileId; replacing = null; start() }
+            AlertDialog(
+                onDismissRequest = { replacing = null },
+                title = { Text("Zastąp dowód") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Obecny zostaje, dopóki nie zapiszesz nowego.", style = MaterialTheme.typography.bodySmall)
+                        when (old.kind) {
+                            "video" -> OutlinedButton(onClick = { pick(capture.video) }, modifier = Modifier.fillMaxWidth()) { Text("🎬 Nagraj nowy film") }
+                            "audio" -> OutlinedButton(onClick = { pick(capture.voiceToggle) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("🎤 Nagraj ponownie (Stop w „Dodaj dowód”)")
+                            }
+                            else -> {
+                                OutlinedButton(onClick = { pick(capture.photo) }, modifier = Modifier.fillMaxWidth()) { Text("📷 Zrób nowe zdjęcie") }
+                                OutlinedButton(onClick = { pick(capture.gallery) }, modifier = Modifier.fillMaxWidth()) { Text("🖼 Wybierz z galerii") }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { replacing = null }) { Text("Zostaw obecne") } },
+            )
+        }
+        replacingText?.let { old ->
+            ReasonDialog("Zastąp notatkę", "Nowa treść (obecna: „${old.text.take(40)}”)", onDismiss = { replacingText = null }) { r ->
+                vm.note(target, r, replaceAt = old.at); replacingText = null
+            }
         }
         if (textOpen) ReasonDialog("Notatka", "Treść notatki", onDismiss = { textOpen = false }) { r ->
             vm.note(target, r); textOpen = false

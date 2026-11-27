@@ -109,18 +109,21 @@ object ProtocolReducer {
         val taken = pair.fittings.flatMap { it.numbers }.toSet()
         val fresh = numbers.distinct().filterNot { it in taken }.sorted()
         if (fresh.isEmpty()) return pair
-        val fitting = SpFittingDto(fresh.joinToString("+"), fresh)
-        val label = if (fresh.size > 1) "złączki ${fresh.joinToString(" i ")}" else "złączka ${fitting.id}"
-        val added = pair.templates.filter { it.repeat == "fitting" }.map {
-            it.copy(target = "${pair.key}|${it.itemId}#Z${fitting.id}", instance = "Z${fitting.id}", instanceLabel = label)
-        }
-        // Nowe instancje stają w liście za ostatnią instancją swojego punktu.
+        // Każda złączka osobno (user 2026-11-27) — jak fold w API: dawne „pary”
+        // z jednego zdarzenia rozkładamy na pojedyncze numery.
+        val fittings = fresh.map { SpFittingDto(it.toString(), listOf(it)) }
         val items = pair.items.toMutableList()
-        for (a in added) {
-            val last = items.indexOfLast { it.itemId == a.itemId }
-            if (last >= 0) items.add(last + 1, a) else items.add(a)
+        for (fitting in fittings) {
+            val added = pair.templates.filter { it.repeat == "fitting" }.map {
+                it.copy(target = "${pair.key}|${it.itemId}#Z${fitting.id}", instance = "Z${fitting.id}", instanceLabel = "złączka ${fitting.id}")
+            }
+            // Nowe instancje stają w liście za ostatnią instancją swojego punktu.
+            for (a in added) {
+                val last = items.indexOfLast { it.itemId == a.itemId }
+                if (last >= 0) items.add(last + 1, a) else items.add(a)
+            }
         }
-        return pair.copy(fittings = pair.fittings + fitting, items = items)
+        return pair.copy(fittings = pair.fittings + fittings, items = items)
     }
 
     private fun item(it: SpItemDto, e: SpEventDto, me: String, pair: SpPairDto): SpItemDto {
@@ -139,7 +142,12 @@ object ProtocolReducer {
                 }
                 st = st.copy(
                     evidence = st.evidence + files,
-                    texts = if (str(p, "text").isNotBlank()) st.texts + SpTextDto(str(p, "text"), me, e.occurredAt) else st.texts,
+                    texts = if (str(p, "text").isNotBlank()) {
+                        // „Zastąp” notatkę — jak fold w API: stara zostaje, ale nieaktualna.
+                        val old = str(p, "replaceText")
+                        st.texts.map { t -> if (old.isNotBlank() && t.at == old) t.copy(replaced = true) else t } +
+                            SpTextDto(str(p, "text"), me, e.occurredAt)
+                    } else st.texts,
                     flags = if (gallery && "gallery" !in st.flags) st.flags + "gallery" else st.flags,
                 )
             }
@@ -209,7 +217,7 @@ object ProtocolReducer {
             c != null && !c.ok && st.decision?.accepted == false -> "nc_rejected"
             st.na != null -> "na"
             st.doneAt != null -> "done"
-            st.evidence.isNotEmpty() || st.answer != null || st.measureResult != null || c != null || st.texts.isNotEmpty() -> "in_progress"
+            st.evidence.isNotEmpty() || st.answer != null || st.measureResult != null || c != null || st.texts.any { !it.replaced } -> "in_progress"
             else -> "todo"
         }
         return st.copy(complete = complete, need = SpNeedDto(have, total), status = status)
