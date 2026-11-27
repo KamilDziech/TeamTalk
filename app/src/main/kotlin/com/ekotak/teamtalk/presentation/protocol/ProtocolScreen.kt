@@ -69,6 +69,7 @@ fun ProtocolScreen(
     onNavigateBack: () -> Unit,
     onOpenSite: () -> Unit,
     onOpenFolder: (pairKey: String, group: String) -> Unit,
+    onSign: (pairKey: String) -> Unit,
     vm: ProtocolViewModel,
 ) {
     val state by vm.state.collectAsState()
@@ -100,7 +101,7 @@ fun ProtocolScreen(
                     text = { Text("Wykonano · $closed") })
             }
             HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-                if (page == 0) TodoPage(s, vm, onOpenSite, onOpenFolder) else DonePage(s, vm, onOpenSite, onOpenFolder)
+                if (page == 0) TodoPage(s, vm, onOpenSite, onOpenFolder) else DonePage(s, vm, onOpenSite, onOpenFolder, onSign)
             }
         }
     }
@@ -152,6 +153,7 @@ private fun TodoPage(
         for (pair in s.pairs) {
             val open = foldersOf(pair).filterNot { it.closed }
             if (s.pairs.size > 1) item(key = "h-${pair.key}") { PairHeader(pair) }
+            rejectionOf(pair)?.let { text -> item(key = "rej-${pair.key}") { RedBanner(text) } }
             if (open.isEmpty()) {
                 item(key = "empty-${pair.key}") {
                     Text(
@@ -176,8 +178,8 @@ private fun DonePage(
     vm: ProtocolViewModel,
     onOpenSite: () -> Unit,
     onOpenFolder: (String, String) -> Unit,
+    onSign: (String) -> Unit,
 ) {
-    var confirm by remember { mutableStateOf<SpPairDto?>(null) }
     LazyColumn(contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (s.site.confirmed) item(key = "site") { SiteHero(s.site, onOpenSite) }
         for (pair in s.pairs) {
@@ -186,47 +188,91 @@ private fun DonePage(
             items(done.chunked(2), key = { row -> "d-${pair.key}-" + row.joinToString("|") { it.group } }) { row ->
                 FolderRow(row, vm) { f -> onOpenFolder(pair.key, f.group) }
             }
-            if (pair.status == "ready" && s.me.canApprove) {
-                item(key = "ap-${pair.key}") {
-                    Button(
-                        onClick = { confirm = pair },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EkotakGreen, contentColor = Color.Black),
-                    ) { Text("Zatwierdź ${pair.title} (lider)", fontWeight = FontWeight.Bold) }
-                }
-            } else if (pair.status == "ready") {
-                item(key = "ap-${pair.key}") {
-                    Text("Gotowe — czeka na zatwierdzenie lidera.", style = MaterialTheme.typography.bodySmall, color = Orange600,
-                        modifier = Modifier.padding(8.dp))
-                }
-            } else if (pair.status == "approved") {
-                item(key = "ap-${pair.key}") {
-                    Text("Etap zatwierdzony: ${vm.nameOf(pair.approvedBy)}", style = MaterialTheme.typography.bodySmall, color = EkotakGreen,
-                        modifier = Modifier.padding(8.dp))
-                }
-            }
+            rejectionOf(pair)?.let { text -> item(key = "rej-${pair.key}") { RedBanner(text) } }
+            item(key = "ap-${pair.key}") { StageApproval(pair, s, vm, onSign) }
         }
         item { Spacer(Modifier.height(32.dp)) }
     }
-    confirm?.let { pair ->
-        val na = pair.items.count { it.status == "na" }
-        val nc = pair.items.count { it.complianceResult?.ok == false }
-        val photos = pair.items.sumOf { i -> i.evidence.count { !it.replaced && it.kind == "photo" } }
-        val videos = pair.items.sumOf { i -> i.evidence.count { !it.replaced && it.kind == "video" } }
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text("Zatwierdzić ${pair.title}?") },
-            text = {
+}
+
+/** Odrzucenie przez inżyniera/technologa — widać, dopóki lider nie podpisze ponownie. */
+private fun rejectionOf(pair: SpPairDto): String? {
+    val r = pair.rejection ?: return null
+    if (pair.status == "signed" || pair.status == "approved") return null
+    val who = if (r.role == "engineer") "inżynier opiekun" else "technolog"
+    return "Odrzucone ($who): ${r.comment.ifBlank { "bez komentarza" }} — popraw i podpisz etap ponownie."
+}
+
+@Composable
+private fun RedBanner(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = Red600,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Red600.copy(alpha = 0.12f)).padding(12.dp),
+    )
+}
+
+/**
+ * Podpis lidera → zatwierdzenie inżyniera opiekuna i technologa (decyzje
+ * usera 2026-11-27). Kolejny etap i „montaż zakończony" dopiero po komplecie.
+ */
+@Composable
+private fun StageApproval(pair: SpPairDto, s: StageProtocolDto, vm: ProtocolViewModel, onSign: (String) -> Unit) {
+    var rejectRole by remember { mutableStateOf<String?>(null) }
+    when (pair.status) {
+        "ready" -> if (s.me.canSign) {
+            Button(
+                onClick = { onSign(pair.key) },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = EkotakGreen, contentColor = Color.Black),
+            ) { Text("Podpisz ${pair.title} (lider)", fontWeight = FontWeight.Bold) }
+        } else {
+            Text("Gotowe — czeka na podpis lidera.", style = MaterialTheme.typography.bodySmall, color = Orange600,
+                modifier = Modifier.padding(8.dp))
+        }
+        "signed", "approved" -> Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                if (pair.status == "approved") "Etap zatwierdzony ✓" else "Podpisany — czeka na zatwierdzenie",
+                style = MaterialTheme.typography.titleSmall,
+                color = if (pair.status == "approved") EkotakGreen else Orange600,
+            )
+            Text("Podpis lidera: ${vm.nameOf(pair.signedBy)}, ${pair.signedAt?.take(16)?.replace('T', ' ').orEmpty()}",
+                style = MaterialTheme.typography.labelSmall)
+            pair.signatureFileId?.let { EvidenceThumb(vm, it, "photo", 96.dp, Modifier.fillMaxWidth().height(80.dp)) }
+            listOf(
+                Triple("Inżynier opiekun", pair.reviewers.engineer, pair.reviews.engineer),
+                Triple("Technolog", pair.reviewers.technolog, pair.reviews.technolog),
+            ).forEach { (label, who, rv) ->
                 Text(
-                    "${pair.total} punktów · $na „nie dotyczy” · $nc niezgodności (rozstrzygnięte) · $photos zdjęć, $videos filmów.\n\n" +
-                        "Kolejny etap zostanie odblokowany, a koordynator i biuro dostaną informację.",
+                    "$label: ${who?.let { vm.nameOf(it) } ?: "nie przypisano"} · " +
+                        (rv?.let { "zatwierdził ${it.at.take(16).replace('T', ' ')}" } ?: "czeka"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (rv != null) EkotakGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            },
-            confirmButton = {
-                Button(onClick = { vm.approveStage(pair); confirm = null }) { Text("Zatwierdzam") }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Wróć") } },
-        )
+            }
+            val mine = if (pair.status == "signed") vm.myReviewRoles(pair) else emptyList()
+            mine.forEach { role ->
+                Button(
+                    onClick = { vm.reviewStage(pair, role, true, "") },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = EkotakGreen, contentColor = Color.Black),
+                ) { Text(if (role == "engineer") "Zatwierdzam jako inżynier opiekun" else "Zatwierdzam jako technolog", fontWeight = FontWeight.Bold) }
+            }
+            if (mine.isNotEmpty()) {
+                TextButton(onClick = { rejectRole = mine.first() }) { Text("Odrzuć — do poprawy…", color = Red600) }
+            }
+        }
+        else -> Unit
+    }
+    rejectRole?.let { role ->
+        ReasonDialog("Odrzucić etap?", "Co poprawić? (ekipa zobaczy)", onDismiss = { rejectRole = null }) { r ->
+            vm.reviewStage(pair, role, false, r)
+            rejectRole = null
+        }
     }
 }
 

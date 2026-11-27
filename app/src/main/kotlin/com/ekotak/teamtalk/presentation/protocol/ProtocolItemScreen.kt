@@ -28,6 +28,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,11 +83,25 @@ fun ProtocolItemScreen(
         var replacing by remember { mutableStateOf<SpEvidenceDto?>(null) }
         var pendingReplace by remember { mutableStateOf<String?>(null) }
         var replacingText by remember { mutableStateOf<SpTextDto?>(null) }
-        val capture = rememberProtocolCapture(vm, pair.title, point, onCancel = { pendingReplace = null }) { id, kind, source ->
+        // Próba szczelności: zdjęcie manometru (tylko aparat) → po 5 s sam start pomiaru.
+        var leakArmed by remember { mutableStateOf(false) }
+        var leakPhotoAt by remember { mutableStateOf<Long?>(null) }
+        val capture = rememberProtocolCapture(
+            vm, pair.title, point,
+            onCancel = { pendingReplace = null; leakArmed = false },
+        ) { id, kind, source ->
             vm.evidence(target, id, kind, source)
             pendingReplace?.let { old -> vm.replace(target, old) }
             pendingReplace = null
+            if (leakArmed) {
+                leakArmed = false
+                leakPhotoAt = System.currentTimeMillis()
+            }
         }
+        // Dowód TYLKO wskazanego rodzaju (user 2026-11-27): film tam, gdzie wymagany film, inaczej zdjęcie.
+        val allowVideo = item.videoMin > 0
+        val allowPhoto = item.photoMin > 0 || !allowVideo
+        val leak = item.measure == "leak_test"
         var naOpen by remember { mutableStateOf(false) }
         var rejectOpen by remember { mutableStateOf(false) }
         var textOpen by remember { mutableStateOf(false) }
@@ -96,7 +112,10 @@ fun ProtocolItemScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box3 {
-                Text("${item.code} · ${item.label}", style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.Top) {
+                    Text("${item.code} · ${item.label}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    InfoButton(item.label, item.hint, item.examples, vm)
+                }
                 if (item.instanceLabel.isNotBlank()) Text(item.instanceLabel, style = MaterialTheme.typography.bodyMedium, color = ProtocolTeal)
                 Text(pair.title + " · " + statusLabel(item.status), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -116,22 +135,31 @@ fun ProtocolItemScreen(
             }
 
             if (item.compliance != null) ComplianceBox(item, vm, target)
-            if (item.measure == "leak_test") LeakBox(item, vm, target)
+            if (leak) {
+                LeakBox(
+                    item, vm, target,
+                    photoAt = leakPhotoAt,
+                    takePhoto = { leakArmed = true; capture.photo() },
+                )
+            }
             if (item.kind in setOf("number", "text", "choice")) AnswerBox(item, vm, target)
 
-            // ── dodaj dowód ──
-            Box3 {
-                Text("DODAJ DOWÓD", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Adder("📷", "Zdjęcie", item.photoMin > 0, Modifier.weight(1f), capture.photo)
-                    Adder("🎬", "Film ${MAX_VIDEO_SEC}s", item.videoMin > 0, Modifier.weight(1f), capture.video)
-                    Adder(if (capture.recording) "■" else "🎤", if (capture.recording) "Stop" else "Głos", capture.recording,
-                        Modifier.weight(1f), capture.voiceToggle)
-                    Adder("✎", "Tekst", false, Modifier.weight(1f)) { textOpen = true }
+            // ── dodaj dowód: tylko wskazany rodzaj, bez głosu i tekstu ──
+            if (!leak && !closed) {
+                Box3 {
+                    Text(
+                        if (allowVideo) "DODAJ FILM" else "DODAJ ZDJĘCIE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (allowPhoto) Adder("📷", "Zdjęcie", true, Modifier.weight(1f), capture.photo)
+                        if (allowVideo) Adder("🎬", "Film ${MAX_VIDEO_SEC}s", true, Modifier.weight(1f), capture.video)
+                    }
+                    if (allowPhoto) TextButton(onClick = capture.gallery) { Text("Dodaj z galerii (zostanie oznaczone „z galerii”)") }
+                    if (busy) Text("Zapisuję zdjęcie…", style = MaterialTheme.typography.labelSmall, color = ProtocolTeal)
                 }
-                TextButton(onClick = capture.gallery) { Text("Dodaj z galerii (zostanie oznaczone)") }
-                if (busy) Text("Zapisuję zdjęcie…", style = MaterialTheme.typography.labelSmall, color = ProtocolTeal)
             }
 
             // ── dowody ──
@@ -216,7 +244,10 @@ fun ProtocolItemScreen(
                             }
                             else -> {
                                 OutlinedButton(onClick = { pick(capture.photo) }, modifier = Modifier.fillMaxWidth()) { Text("📷 Zrób nowe zdjęcie") }
-                                OutlinedButton(onClick = { pick(capture.gallery) }, modifier = Modifier.fillMaxWidth()) { Text("🖼 Wybierz z galerii") }
+                                // Zdjęcie manometru tylko z aparatu (user 2026-11-27).
+                                if (!leak) {
+                                    OutlinedButton(onClick = { pick(capture.gallery) }, modifier = Modifier.fillMaxWidth()) { Text("🖼 Wybierz z galerii") }
+                                }
                             }
                         }
                     }
@@ -267,7 +298,13 @@ private fun ComplianceBox(item: SpItemDto, vm: ProtocolViewModel, target: String
 
 /** Próba szczelności: manometr UT336P (40 min, 4–6 bar, spadek ≤ 0,05 bar) albo wpis ręczny. */
 @Composable
-private fun LeakBox(item: SpItemDto, vm: ProtocolViewModel, target: String) {
+private fun LeakBox(
+    item: SpItemDto,
+    vm: ProtocolViewModel,
+    target: String,
+    photoAt: Long?,
+    takePhoto: () -> Unit,
+) {
     val r = item.measureResult
     if (r != null) {
         val passed = r["passed"]?.jsonPrimitive?.booleanOrNull == true
@@ -278,6 +315,8 @@ private fun LeakBox(item: SpItemDto, vm: ProtocolViewModel, target: String) {
         )
     }
     LeakTestCard(
+        // Najpierw połączenie, potem zdjęcie manometru (tylko aparat), 5 s po nim sam start.
+        startGate = { inRange, start -> LeakPhotoGate(inRange, photoAt, takePhoto, start) },
         applyLabel = "Wpiszę wynik próby do punktu „${item.code}${if (item.instanceLabel.isNotBlank()) ", ${item.instanceLabel}" else ""}” i dołączę wykres jako zdjęcie.",
         onApply = { test: LeakTestRecorder.State, png: ByteArray ->
             val v = test.verdict
@@ -311,6 +350,9 @@ private fun LeakBox(item: SpItemDto, vm: ProtocolViewModel, target: String) {
                 Checkbox(checked = ok, onCheckedChange = { ok = it })
                 Text("Bez spadku i bez skoków — zaliczona")
             }
+            if (item.evidence.none { !it.replaced && it.kind == "photo" }) {
+                OutlinedButton(onClick = takePhoto, modifier = Modifier.fillMaxWidth()) { Text("📷 Zdjęcie manometru (aparat)") }
+            }
             Button(
                 onClick = {
                     vm.leakTest(target, buildJsonObject {
@@ -327,6 +369,31 @@ private fun LeakBox(item: SpItemDto, vm: ProtocolViewModel, target: String) {
             ) { Text("Zapisz wynik") }
         }
     }
+}
+
+/** Zdjęcie manometru zamiast przycisku Start: po zdjęciu odliczanie 5 s i start 40 min. */
+@Composable
+private fun LeakPhotoGate(inRange: Boolean, photoAt: Long?, takePhoto: () -> Unit, start: () -> Unit) {
+    if (photoAt == null) {
+        Button(
+            onClick = takePhoto,
+            enabled = inRange,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = ProtocolTeal, contentColor = Color.Black),
+        ) { Text("📷 Zdjęcie manometru — start po 5 s", fontWeight = FontWeight.Bold) }
+        return
+    }
+    var left by remember(photoAt) { mutableStateOf(5) }
+    LaunchedEffect(photoAt) {
+        while (true) {
+            val rest = 5_000 - (System.currentTimeMillis() - photoAt)
+            if (rest <= 0) break
+            left = ((rest + 999) / 1000).toInt()
+            delay(200)
+        }
+        start()
+    }
+    Text("Zdjęcie zapisane — próba rusza za $left s…", style = MaterialTheme.typography.titleSmall, color = ProtocolTeal)
 }
 
 @Composable

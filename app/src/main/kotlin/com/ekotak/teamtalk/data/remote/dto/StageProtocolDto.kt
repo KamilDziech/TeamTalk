@@ -41,7 +41,30 @@ data class SpMeDto(
     val isLeader: Boolean = false,
     val canReview: Boolean = false,
     val canApprove: Boolean = false,
+    /** Podpis etapu — lider (albo zarząd w zastępstwie). */
+    val canSign: Boolean = false,
+    val isAdmin: Boolean = false,
 )
+
+/** Wzorzec do przycisku „i": przykładowe zdjęcie albo film (`GET protocol-examples/{id}/file`). */
+@Serializable
+data class SpExampleDto(val id: String = "", val kind: String = "photo", val caption: String = "")
+
+/** Zatwierdzenie etapu po podpisie lidera (inżynier opiekun / technolog). */
+@Serializable
+data class SpReviewDto(
+    val accepted: Boolean = false,
+    val comment: String = "",
+    val by: String = "",
+    val at: String = "",
+    val role: String = "",
+)
+
+@Serializable
+data class SpReviewsDto(val engineer: SpReviewDto? = null, val technolog: SpReviewDto? = null)
+
+@Serializable
+data class SpReviewersDto(val engineer: String? = null, val technolog: String? = null)
 
 @Serializable
 data class SpPersonDto(val id: String = "", val name: String = "")
@@ -76,6 +99,11 @@ data class SpSiteFieldDto(
     val history: List<SpSiteValueDto> = emptyList(),
     val confirmedHere: Boolean = false,
     val info: String? = null,
+    /** Treść okna „i". */
+    val hint: String = "",
+    /** Szybki wybór (toaleta). */
+    val options: List<String> = emptyList(),
+    val examples: List<SpExampleDto> = emptyList(),
 )
 
 @Serializable
@@ -144,6 +172,7 @@ data class SpItemDto(
     val compliance: String? = null,
     val final: Boolean = false,
     val naAllowed: Boolean = true,
+    val examples: List<SpExampleDto> = emptyList(),
     val offerLine: String? = null,
     val status: String = "todo",
     val locked: Boolean = false,
@@ -175,6 +204,15 @@ data class SpPairDto(
     val status: String = "not_started",
     val approvedBy: String? = null,
     val approvedAt: String? = null,
+    /** Podpis lidera (PNG w plikach protokołu). */
+    val signedBy: String? = null,
+    val signedAt: String? = null,
+    val signatureFileId: String? = null,
+    val reviews: SpReviewsDto = SpReviewsDto(),
+    /** Ostatnie odrzucenie — „do poprawy", lider podpisuje ponownie. */
+    val rejection: SpReviewDto? = null,
+    /** Kto zatwierdza: inżynier opiekun i technolog tej instalacji. */
+    val reviewers: SpReviewersDto = SpReviewersDto(),
     val manifolds: List<SpLabelDto> = emptyList(),
     val fittings: List<SpFittingDto> = emptyList(),
     val items: List<SpItemDto> = emptyList(),

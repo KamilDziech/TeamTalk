@@ -189,7 +189,40 @@ class ProtocolViewModel @Inject constructor(
         })
     }
 
+    /** „−" zdejmuje ostatnią złączkę; jej wpisy zostają w dzienniku, ale nie wracają. */
+    fun removeFitting(pair: SpPairDto, number: Int) =
+        send("fitting.remove", pair.nodeId, buildJsonObject { put("number", number) })
+
     fun addManifold(pair: SpPairDto) = send("manifold.add", pair.key)
+
+    /** Podpis lidera pod etapem: PNG z ekranu → plik protokołu → `stage.sign`. */
+    fun signStage(pair: SpPairDto, png: ByteArray, done: () -> Unit) = viewModelScope.launch {
+        val file = media.newCaptureFile("png")
+        file.writeBytes(png)
+        val id = repo.addFile(installationId, "photo", "signature", file, null, "image/png", null, null)
+        repo.add(installationId, "stage.sign", pair.key, buildJsonObject { put("fileId", id) })
+        done()
+    }
+
+    /** Role, w których ja zatwierdzam ten etap (przypisany inżynier/technolog albo zarząd). */
+    fun myReviewRoles(pair: SpPairDto): List<String> {
+        val me = state.value?.me ?: return emptyList()
+        return listOf("engineer" to pair.reviewers.engineer, "technolog" to pair.reviewers.technolog)
+            .filter { (role, id) ->
+                val done = if (role == "engineer") pair.reviews.engineer else pair.reviews.technolog
+                id == me.userId || (me.isAdmin && done == null)
+            }
+            .map { it.first }
+    }
+
+    fun reviewStage(pair: SpPairDto, role: String, accepted: Boolean, comment: String) =
+        send("stage.review", pair.key, buildJsonObject {
+            put("role", role)
+            put("accepted", accepted)
+            put("comment", comment.trim())
+        })
+
+    suspend fun exampleContent(id: String): File? = repo.exampleContent(id)
 
     fun approveStage(pair: SpPairDto) = send("stage.approve", pair.key)
 

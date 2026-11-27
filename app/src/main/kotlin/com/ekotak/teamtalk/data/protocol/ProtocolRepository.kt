@@ -183,6 +183,16 @@ class ProtocolRepository @Inject constructor(
         }.getOrNull()
     }
 
+    /** Wzorzec do „i" — z pamięci podręcznej albo z serwera (`null` bez zasięgu). */
+    suspend fun exampleContent(id: String): File? = withContext(Dispatchers.IO) {
+        val cached = File(downloads, "wzorzec-$id")
+        if (cached.isFile && cached.length() > 0) return@withContext cached
+        runCatching {
+            api.downloadProtocolExample(id).use { body -> cached.outputStream().use { body.byteStream().copyTo(it) } }
+            cached
+        }.getOrNull()
+    }
+
     // ── kafelek: montaże z dzisiaj ──────────────────────────────────────────
 
     /**

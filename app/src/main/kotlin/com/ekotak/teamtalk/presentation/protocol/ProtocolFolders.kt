@@ -29,7 +29,9 @@ import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -88,7 +90,7 @@ data class ProtocolFolder(
 
     /** Pusty folder złączek zamyka się razem z etapem (złączek może nie być). */
     val closed: Boolean
-        get() = if (items.isEmpty()) pair.status == "ready" || pair.status == "approved"
+        get() = if (items.isEmpty()) pair.status in setOf("ready", "signed", "approved")
         else items.all { it.status in CLOSED_STATUSES }
 
     val locked: Boolean get() = items.isNotEmpty() && items.filter { it.status !in CLOSED_STATUSES }.all { it.locked }
@@ -321,6 +323,34 @@ fun ProtocolFolderScreen(
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                val last = pair.fittings.flatMap { it.numbers }.maxOrNull()
+                if (last != null) {
+                    item(key = "fit-minus") {
+                        var ask by remember { mutableStateOf(false) }
+                        val lastItems = folder.items.filter { it.instance == "Z$last" }
+                        val hasMedia = lastItems.any { i -> i.evidence.any { !it.replaced } }
+                        OutlinedButton(
+                            onClick = { if (hasMedia) ask = true else vm.removeFitting(pair, last) },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) { Text("− Usuń złączkę $last") }
+                        if (ask) {
+                            AlertDialog(
+                                onDismissRequest = { ask = false },
+                                title = { Text("Usunąć złączkę $last?") },
+                                text = {
+                                    Text(
+                                        "Złączka ma już zdjęcia. Zniknie z protokołu i panelu, " +
+                                            "ale zdjęcia zostaną w archiwum firmy.",
+                                    )
+                                },
+                                confirmButton = {
+                                    Button(onClick = { vm.removeFitting(pair, last); ask = false }) { Text("Usuń") }
+                                },
+                                dismissButton = { TextButton(onClick = { ask = false }) { Text("Zostaw") } },
+                            )
+                        }
+                    }
+                }
                 item(key = "fit-hint") {
                     Text(
                         "Numer = marker na budowie. Jedno zdjęcie = jedna złączka.",
@@ -411,12 +441,16 @@ private fun TaskTile(item: SpItemDto, vm: ProtocolViewModel, onOpen: () -> Unit)
             )
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                item.label + if (item.instanceLabel.isNotBlank()) " · ${item.instanceLabel}" else "",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    item.label + if (item.instanceLabel.isNotBlank()) " · ${item.instanceLabel}" else "",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                InfoButton(item.label, item.hint, item.examples, vm, size = 26)
+            }
             val sub = when {
                 item.locked -> "🔒 po wszystkich pozostałych"
                 item.status == "fix" -> "do poprawy: ${item.fix?.comment.orEmpty()}"
@@ -621,6 +655,8 @@ private fun FittingSlot(pair: SpPairDto, item: SpItemDto, vm: ProtocolViewModel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+            InfoButton(item.label, item.hint, item.examples, vm, size = 26)
+            Spacer(Modifier.size(8.dp))
             Text(
                 when {
                     closed -> "✓ " + statusLabel(item.status).lowercase()

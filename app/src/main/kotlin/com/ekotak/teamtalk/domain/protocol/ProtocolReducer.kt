@@ -10,6 +10,8 @@ import com.ekotak.teamtalk.data.remote.dto.SpKeyDto
 import com.ekotak.teamtalk.data.remote.dto.SpNeedDto
 import com.ekotak.teamtalk.data.remote.dto.SpNoteDto
 import com.ekotak.teamtalk.data.remote.dto.SpPairDto
+import com.ekotak.teamtalk.data.remote.dto.SpReviewDto
+import com.ekotak.teamtalk.data.remote.dto.SpReviewsDto
 import com.ekotak.teamtalk.data.remote.dto.SpSiteFieldDto
 import com.ekotak.teamtalk.data.remote.dto.SpSiteValueDto
 import com.ekotak.teamtalk.data.remote.dto.SpTextDto
@@ -53,19 +55,43 @@ object ProtocolReducer {
             )
             e.target.startsWith("site:") -> s.copy(site = site(s, e, me))
             e.kind == "fitting.add" -> s.copy(pairs = s.pairs.map { addFitting(it, e) })
-            e.kind == "stage.approve" -> s.copy(
+            e.kind == "fitting.remove" -> s.copy(pairs = s.pairs.map { removeFitting(it, e) })
+            // `stage.approve` = stary zapis podpisu lidera — liczy się jak `stage.sign`.
+            e.kind == "stage.approve" || e.kind == "stage.sign" -> s.copy(
                 pairs = s.pairs.map {
                     val ready = it.items.isNotEmpty() && it.items.all { i -> i.status in CLOSED }
-                    if (it.key == e.target && ready) it.copy(approvedBy = me, approvedAt = e.occurredAt, status = "approved") else it
+                    if (it.key == e.target && ready) {
+                        it.copy(
+                            signedBy = me,
+                            signedAt = e.occurredAt,
+                            signatureFileId = str(p, "fileId").ifBlank { null },
+                            reviews = SpReviewsDto(),
+                            rejection = null,
+                            approvedBy = null,
+                            approvedAt = null,
+                        )
+                    } else it
                 },
             )
+            e.kind == "stage.review" -> s.copy(pairs = s.pairs.map { if (it.key == e.target) review(it, e, me) else it })
             e.kind.startsWith("item.") -> s.copy(
                 pairs = s.pairs.map { pair ->
                     if (pair.items.none { it.target == e.target }) {
                         pair
                     } else {
                         val items = pair.items.map { if (it.target == e.target) item(it, e, me, pair) else it }
-                        pair.copy(items = items).let { if (e.kind == "item.reject") it.copy(approvedAt = null, approvedBy = null) else it }
+                        pair.copy(items = items).let {
+                            if (e.kind == "item.reject") {
+                                it.copy(
+                                    approvedAt = null,
+                                    approvedBy = null,
+                                    signedAt = null,
+                                    signedBy = null,
+                                    signatureFileId = null,
+                                    reviews = SpReviewsDto(),
+                                )
+                            } else it
+                        }
                     }
                 },
             )
@@ -101,6 +127,47 @@ object ProtocolReducer {
             e.kind == "site.set" -> site.copy(others = site.others + upd(SpSiteFieldDto(key = key, label = str(p, "label"))))
             else -> site
         }
+    }
+
+    /** Lustro `stage.review` z API: odrzucenie kasuje podpis, komplet dwóch zatwierdza etap. */
+    private fun review(pair: SpPairDto, e: SpEventDto, me: String): SpPairDto {
+        val role = str(e.payload, "role")
+        if (pair.signedAt == null || role !in setOf("engineer", "technolog")) return pair
+        val rv = SpReviewDto(
+            accepted = e.payload["accepted"]?.jsonPrimitive?.booleanOrNull == true,
+            comment = str(e.payload, "comment"),
+            by = me,
+            at = e.occurredAt,
+            role = role,
+        )
+        if (!rv.accepted) {
+            return pair.copy(
+                rejection = rv,
+                signedAt = null,
+                signedBy = null,
+                signatureFileId = null,
+                reviews = SpReviewsDto(),
+                approvedAt = null,
+                approvedBy = null,
+            )
+        }
+        val reviews = if (role == "engineer") pair.reviews.copy(engineer = rv) else pair.reviews.copy(technolog = rv)
+        val all = reviews.engineer?.accepted == true && reviews.technolog?.accepted == true
+        return pair.copy(
+            reviews = reviews,
+            approvedBy = if (all) me else pair.approvedBy,
+            approvedAt = if (all) e.occurredAt else pair.approvedAt,
+        )
+    }
+
+    /** „−": złączka znika razem ze swoimi punktami (w dzienniku zostaje). */
+    private fun removeFitting(pair: SpPairDto, e: SpEventDto): SpPairDto {
+        if (pair.nodeId != e.target) return pair
+        val n = e.payload["number"]?.jsonPrimitive?.intOrNull ?: return pair
+        return pair.copy(
+            fittings = pair.fittings.filterNot { n in it.numbers },
+            items = pair.items.filterNot { it.repeat == "fitting" && it.instance == "Z$n" },
+        )
     }
 
     private fun addFitting(pair: SpPairDto, e: SpEventDto): SpPairDto {
@@ -232,12 +299,14 @@ object ProtocolReducer {
             val ready = items.isNotEmpty() && done == items.size
             val status = when {
                 pair.approvedAt != null && ready -> "approved"
+                pair.signedAt != null && ready -> "signed"
                 ready -> "ready"
                 items.any { it.status != "todo" } -> "in_progress"
                 else -> "not_started"
             }
             pair.copy(items = items, done = done, total = items.size, status = status,
-                approvedAt = if (ready) pair.approvedAt else null)
+                approvedAt = if (ready) pair.approvedAt else null,
+                signedAt = if (ready) pair.signedAt else null)
         }
         val missing = (s.site.fields + s.site.others).count { !it.confirmedHere }
         return s.copy(

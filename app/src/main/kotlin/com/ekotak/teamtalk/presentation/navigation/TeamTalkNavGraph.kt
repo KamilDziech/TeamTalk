@@ -55,6 +55,7 @@ import com.ekotak.teamtalk.presentation.protocol.ProtocolFittingScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolFolderScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolItemScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolSignScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolSiteScreen
 import com.ekotak.teamtalk.presentation.protocol.ProtocolTodayScreen
 import com.ekotak.teamtalk.presentation.installations.JobScreen
@@ -621,6 +622,18 @@ private fun MainScreen(
                         onOpenFolder = { pairKey, group ->
                             navController.navigate("protocol/$jobId/folder?p=${Uri.encode(pairKey)}&g=${Uri.encode(group)}")
                         },
+                        onSign = { pairKey -> navController.navigate("protocol/$jobId/podpis?p=${Uri.encode(pairKey)}") },
+                        vm = hiltViewModel(parent),
+                    )
+                }
+                composable(
+                    route = "protocol/{jobId}/podpis?p={pairKey}",
+                    arguments = listOf(navArgument("pairKey") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    val parent = remember(entry) { navController.getBackStackEntry("protocol/{jobId}") }
+                    ProtocolSignScreen(
+                        pairKey = entry.arguments?.getString("pairKey").orEmpty(),
+                        onNavigateBack = { navController.popBackStack() },
                         vm = hiltViewModel(parent),
                     )
                 }

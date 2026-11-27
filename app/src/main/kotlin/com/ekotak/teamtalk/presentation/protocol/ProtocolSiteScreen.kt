@@ -101,6 +101,7 @@ private fun FieldCard(f: SpSiteFieldDto, vm: ProtocolViewModel, onEdit: () -> Un
     Box3 {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(f.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (f.info == null) InfoButton(f.label, f.hint, f.examples, vm, size = 26)
             if (f.info == null) {
                 if (f.current != null && !f.confirmedHere) {
                     TextButton(onClick = { vm.siteConfirm(f.key) }) { Text("bez zmian", color = EkotakGreen) }
@@ -192,6 +193,13 @@ private fun EditDialog(f: SpSiteFieldDto, vm: ProtocolViewModel, onDone: () -> U
                     if (mode == "host") {
                         OutlinedTextField(call, { call = it }, label = { Text("Ile minut wcześniej zadzwonić") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                }
+                // Szybki wybór (toaleta) — wpisuje się w opis, dopisać szczegóły można dalej.
+                f.options.forEach { o ->
+                    Choice(o, text.startsWith(o), ProtocolTeal, Modifier.fillMaxWidth()) {
+                        val rest = f.options.fold(text) { acc, x -> acc.removePrefix(x) }.trimStart(' ', '—', '-', ',')
+                        text = if (rest.isBlank()) o else "$o — $rest"
                     }
                 }
                 OutlinedTextField(text, { text = it }, label = { Text("Opis") }, minLines = 2, modifier = Modifier.fillMaxWidth())

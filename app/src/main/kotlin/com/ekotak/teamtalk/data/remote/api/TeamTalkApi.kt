@@ -1761,6 +1761,10 @@ interface TeamTalkApi {
     @GET("api/protocol-files/{fileId}")
     suspend fun downloadProtocolFile(@Path("fileId") fileId: String): ResponseBody
 
+    /** Wzorzec do „i" (zdjęcie/film) — moduł Protokoły, runda 3. */
+    @GET("api/protocol-examples/{id}/file")
+    suspend fun downloadProtocolExample(@Path("id") id: String): ResponseBody
+
     /** Moje montaże z datą końca (kafelek „Protokół” — montaże z dzisiaj). */
     @GET("api/installations/my")
     suspend fun getMyProtocolJobs(

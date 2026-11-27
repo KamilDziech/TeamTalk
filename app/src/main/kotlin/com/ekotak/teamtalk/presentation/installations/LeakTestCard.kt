@@ -52,6 +52,11 @@ fun LeakTestCard(
     /** Co dokładnie trafi do protokołu — jedno zdanie nad przyciskiem „Wpisz”. */
     applyLabel: String,
     onApply: (LeakTestRecorder.State, ByteArray) -> Unit,
+    /**
+     * Zamiast przycisku Start (protokół etapowy): np. zdjęcie manometru, po którym
+     * próba rusza sama. Dostaje „ciśnienie w zakresie" i funkcję startu.
+     */
+    startGate: (@Composable (inRange: Boolean, start: () -> Unit) -> Unit)? = null,
     viewModel: LeakTestViewModel = hiltViewModel(),
 ) {
     val meter by viewModel.meterState.collectAsState()
@@ -93,6 +98,7 @@ fun LeakTestCard(
                 },
                 onDisconnect = viewModel::disconnect,
                 onStart = viewModel::start,
+                startGate = startGate,
             )
 
             LeakTestRecorder.Phase.RUNNING -> {
@@ -146,6 +152,7 @@ private fun IdlePanel(
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onStart: () -> Unit,
+    startGate: (@Composable (inRange: Boolean, start: () -> Unit) -> Unit)? = null,
 ) {
     when (meter.status) {
         Ut336pClient.Status.IDLE, Ut336pClient.Status.ERROR -> {
@@ -187,11 +194,16 @@ private fun IdlePanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onStart, enabled = inRange, modifier = Modifier.weight(1f)) {
-                    Text("Start próby (40 min)")
-                }
+            if (startGate != null) {
+                startGate(inRange, onStart)
                 TextButton(onClick = onDisconnect) { Text("Rozłącz") }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = onStart, enabled = inRange, modifier = Modifier.weight(1f)) {
+                        Text("Start próby (40 min)")
+                    }
+                    TextButton(onClick = onDisconnect) { Text("Rozłącz") }
+                }
             }
         }
     }
