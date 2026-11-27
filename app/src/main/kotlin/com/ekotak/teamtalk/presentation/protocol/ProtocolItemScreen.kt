@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import com.ekotak.teamtalk.data.ble.LeakTestRecorder
 import com.ekotak.teamtalk.data.remote.dto.SpEvidenceDto
 import com.ekotak.teamtalk.data.remote.dto.SpItemDto
+import com.ekotak.teamtalk.data.remote.dto.SpOfferRowDto
+import androidx.compose.material3.HorizontalDivider
 import com.ekotak.teamtalk.data.remote.dto.SpTextDto
 import com.ekotak.teamtalk.domain.montaz.LeakTest
 import com.ekotak.teamtalk.presentation.components.AppTopBar
@@ -126,11 +128,15 @@ fun ProtocolItemScreen(
             }
             if (item.locked) Banner("🔒 Ten punkt zamyka etap — dostępny po wykonaniu wszystkich pozostałych.", MaterialTheme.colorScheme.onSurfaceVariant)
 
-            item.offerLine?.let { line ->
-                Box3 {
-                    Text("Z UMOWY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(line, style = MaterialTheme.typography.bodyMedium)
+            if (item.offerRows.isNotEmpty()) {
+                OfferTable(item.offerRows, state?.contractSignedAt, state?.offerTakenAt)
+            } else {
+                item.offerLine?.let { line ->
+                    Box3 {
+                        Text("Z UMOWY", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(line, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
 
@@ -367,6 +373,29 @@ private fun LeakBox(
                 enabled = start.isNotBlank() && end.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Zapisz wynik") }
+        }
+    }
+}
+
+/** Tabelka „Z umowy (podpisana dd.MM)" — jak w makiecie punktu zgodności. */
+@Composable
+private fun OfferTable(rows: List<SpOfferRowDto>, signedAt: String?, takenAt: String?) {
+    fun dm(iso: String) = iso.take(10).split("-").let { if (it.size == 3) "${it[2]}.${it[1]}" else iso }
+    val head = when {
+        signedAt != null -> "Z UMOWY (PODPISANA ${dm(signedAt)})"
+        takenAt != null -> "Z UMOWY (STAN Z ${dm(takenAt)})"
+        else -> "Z UMOWY"
+    }
+    Box3 {
+        Text(head, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rows.forEachIndexed { i, r ->
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(r.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f))
+                Text(r.value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

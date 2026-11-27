@@ -29,7 +29,14 @@ data class StageProtocolDto(
     val total: Int = 0,
     val files: List<SpFileDto> = emptyList(),
     val people: List<SpPersonDto> = emptyList(),
+    /** Data podpisania umowy — nagłówek „Z umowy (podpisana …)". */
+    val contractSignedAt: String? = null,
+    /** Kiedy zrobiono kopię danych z umowy (gdy umowy jeszcze nie podpisano). */
+    val offerTakenAt: String? = null,
 )
+
+@Serializable
+data class SpOfferRowDto(val label: String = "", val value: String = "")
 
 @Serializable
 data class SpClientDto(val name: String = "Klient", val address: String? = null, val phone: String? = null)
@@ -174,6 +181,8 @@ data class SpItemDto(
     val naAllowed: Boolean = true,
     val examples: List<SpExampleDto> = emptyList(),
     val offerLine: String? = null,
+    /** Tabelka „Z umowy" (Rozdzielacz, Obwody, System, Skrzynka). */
+    val offerRows: List<SpOfferRowDto> = emptyList(),
     val status: String = "todo",
     val locked: Boolean = false,
     val evidence: List<SpEvidenceDto> = emptyList(),

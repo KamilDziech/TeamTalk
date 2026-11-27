@@ -330,23 +330,19 @@ fun ProtocolFolderScreen(
                         val lastItems = folder.items.filter { it.instance == "Z$last" }
                         val hasMedia = lastItems.any { i -> i.evidence.any { !it.replaced } }
                         OutlinedButton(
-                            onClick = { if (hasMedia) ask = true else vm.removeFitting(pair, last) },
+                            onClick = { ask = true },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                         ) { Text("− Usuń złączkę $last") }
                         if (ask) {
-                            AlertDialog(
-                                onDismissRequest = { ask = false },
-                                title = { Text("Usunąć złączkę $last?") },
-                                text = {
-                                    Text(
-                                        "Złączka ma już zdjęcia. Zniknie z protokołu i panelu, " +
-                                            "ale zdjęcia zostaną w archiwum firmy.",
-                                    )
+                            ConfirmDelete(
+                                title = "Usunąć złączkę $last?",
+                                message = if (hasMedia) {
+                                    "Złączka ma już zdjęcia. Zniknie z protokołu i panelu, ale zdjęcia zostaną w archiwum firmy."
+                                } else {
+                                    "Złączka zniknie z protokołu i panelu."
                                 },
-                                confirmButton = {
-                                    Button(onClick = { vm.removeFitting(pair, last); ask = false }) { Text("Usuń") }
-                                },
-                                dismissButton = { TextButton(onClick = { ask = false }) { Text("Zostaw") } },
+                                onDismiss = { ask = false },
+                                onConfirm = { vm.removeFitting(pair, last) },
                             )
                         }
                     }

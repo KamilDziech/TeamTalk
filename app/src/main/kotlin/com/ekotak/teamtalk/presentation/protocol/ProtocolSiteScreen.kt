@@ -148,6 +148,7 @@ private fun EditDialog(f: SpSiteFieldDto, vm: ProtocolViewModel, onDone: () -> U
     var call by remember { mutableStateOf(f.current?.callBeforeMin?.toString() ?: "30") }
     val files = remember { mutableStateListOf<String>().apply { addAll(f.current?.fileIds.orEmpty()) } }
     var ask by remember { mutableStateOf(false) }
+    var askRemove by remember { mutableStateOf(false) }
     val other = f.key.startsWith("other:")
     val capture = rememberProtocolCapture(vm, "Część wspólna", label.ifBlank { "Ustalenie" }) { id, _, _ -> files.add(id) }
 
@@ -161,6 +162,16 @@ private fun EditDialog(f: SpSiteFieldDto, vm: ProtocolViewModel, onDone: () -> U
             fileIds = files.toList(),
         )
         onDone()
+    }
+
+    if (askRemove) {
+        ConfirmDelete(
+            title = "Usunąć ustalenie „${f.label}”?",
+            message = "Zniknie z części wspólnej budowy dla kolejnych ekip.",
+            onDismiss = { askRemove = false },
+            onConfirm = { vm.siteRemove(f.key); onDone() },
+        )
+        return
     }
 
     if (ask) {
@@ -222,7 +233,7 @@ private fun EditDialog(f: SpSiteFieldDto, vm: ProtocolViewModel, onDone: () -> U
         },
         dismissButton = {
             Row {
-                if (other && f.current != null) TextButton(onClick = { vm.siteRemove(f.key); onDone() }) { Text("Usuń") }
+                if (other && f.current != null) TextButton(onClick = { askRemove = true }) { Text("Usuń") }
                 TextButton(onClick = onDone) { Text("Anuluj") }
             }
         },

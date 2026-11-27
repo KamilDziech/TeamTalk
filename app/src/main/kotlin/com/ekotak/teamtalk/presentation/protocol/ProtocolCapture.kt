@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Film z limitem czasu — systemowa kamera, 20 s, zapis pod wskazany `content://`. */
+/** Film z limitem czasu — systemowa kamera, do 60 s, zapis pod wskazany `content://`. */
 private class CaptureShortVideo : ActivityResultContract<Uri, Boolean>() {
     override fun createIntent(context: Context, input: Uri): Intent =
         Intent(MediaStore.ACTION_VIDEO_CAPTURE)
@@ -72,12 +72,13 @@ private class CaptureShortVideo : ActivityResultContract<Uri, Boolean>() {
     override fun parseResult(resultCode: Int, intent: Intent?): Boolean = resultCode == Activity.RESULT_OK
 }
 
-const val MAX_VIDEO_SEC = 20
-private const val MAX_VIDEO_BYTES = 40L * 1024 * 1024
+/** Film do 60 s (trasa rur, decyzja usera 2026-11-27). */
+const val MAX_VIDEO_SEC = 60
+private const val MAX_VIDEO_BYTES = 180L * 1024 * 1024
 
 /**
  * Zbieranie dowodów do punktu albo pola budowy: aparat (domyślny), galeria
- * (z oznaczeniem), film do 20 s i notatka głosowa (audio zostaje, tekst robi
+ * (z oznaczeniem), film do 60 s i notatka głosowa (audio zostaje, tekst robi
  * serwer). [onAdded] dostaje id pliku w kolejce, rodzaj i źródło.
  */
 class ProtocolCapture internal constructor(
