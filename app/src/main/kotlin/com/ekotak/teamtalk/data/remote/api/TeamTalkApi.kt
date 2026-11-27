@@ -1729,4 +1729,43 @@ interface TeamTalkApi {
 
     @POST("api/meetings/{id}/approve")
     suspend fun approveMeeting(@Path("id") id: String, @Body request: MeetingApproveRequest): MeetingDto
+
+    // ── Moduł Protokoły (kafelek „Protokół”, decyzje usera 2026-11-27) ─────────
+    // Dziennik budowy montażu: stan liczy serwer z dziennika zdarzeń, telefon
+    // dosyła zdarzenia i pliki z kolejki (`clientId` / `id` z telefonu, więc
+    // powtórka po zerwanym połączeniu nie robi duplikatów).
+
+    @GET("api/installations/{id}/stage-protocol")
+    suspend fun getStageProtocol(@Path("id") id: String): StageProtocolDto
+
+    @POST("api/installations/{id}/stage-protocol/events")
+    suspend fun postStageProtocolEvents(
+        @Path("id") id: String,
+        @Body request: SpEventsRequest,
+    ): StageProtocolDto
+
+    @Multipart
+    @POST("api/installations/{id}/stage-protocol/files")
+    suspend fun uploadStageProtocolFile(
+        @Path("id") id: String,
+        @Part file: MultipartBody.Part,
+        @Part original: MultipartBody.Part?,
+        @Part("id") fileId: okhttp3.RequestBody,
+        @Part("kind") kind: okhttp3.RequestBody,
+        @Part("source") source: okhttp3.RequestBody,
+        @Part("takenAt") takenAt: okhttp3.RequestBody,
+        @Part("lat") lat: okhttp3.RequestBody?,
+        @Part("lng") lng: okhttp3.RequestBody?,
+    ): SpFileDto
+
+    @GET("api/protocol-files/{fileId}")
+    suspend fun downloadProtocolFile(@Path("fileId") fileId: String): ResponseBody
+
+    /** Moje montaże z datą końca (kafelek „Protokół” — montaże z dzisiaj). */
+    @GET("api/installations/my")
+    suspend fun getMyProtocolJobs(
+        @Query("scope") scope: String = "mine",
+        @Query("from") from: String,
+        @Query("to") to: String,
+    ): List<SpJobRowDto>
 }

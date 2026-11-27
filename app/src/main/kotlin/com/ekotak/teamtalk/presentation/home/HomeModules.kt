@@ -188,6 +188,20 @@ val HOME_MODULES: List<HomeModule> = listOf(
             "M12 16v4M8.5 20h7",
         ),
     ),
+    // Kafelek „Protokół" (moduł Protokoły, decyzje usera 2026-11-27): skrót do
+    // protokołu montażu z DZISIAJ — część wspólna budowy, etapy instalacji,
+    // dowody ze zdjęciami i filmami. Makieta: design/mockups/modul-protokol.html.
+    HomeModule(
+        key = "protocol",
+        label = "Protokół",
+        desc = "Dziennik budowy: dzisiejszy montaż krok po kroku",
+        color = Color(0xFF2DD4BF),
+        icon = moduleIcon(
+            "M9 11l3 3L22 4",
+            "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+        ),
+        requiredPermission = "installation.view",
+    ),
     // Harmonogram ekip — oś montaży koordynatora, 1:1 z modułem panelu
     // (`crew-schedule`, w menu między Montażami a Serwisem). Kafelek widzą
     // tylko ci, którzy planują: `installation.assign` = koordynator, zarząd

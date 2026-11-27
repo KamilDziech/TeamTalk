@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protokół w ekotak.app Android — makieta</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Roboto:wght@400;500;700&display=swap">
+<style>
+/* Tokeny strony — te same co modul-montaz.html */
+:root{
+  --bg:#EEF3F9; --bg-2:#DBE6F2; --surface:#FFFFFF;
+  --fg:#0F1720; --muted:#5A6B7C; --border:#C3CBD4;
+  --brand:#2FA84F; --warn:#B4680A; --danger:#C5343A; --info:#2563EB;
+  --shadow:0 1px 2px rgba(15,23,32,.06), 0 10px 30px rgba(15,23,32,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0B1220; --bg-2:#12161F; --surface:#12161F;
+    --fg:#E6EDF3; --muted:#9FB0C3; --border:#2A3441;
+    --brand:#44D62C; --warn:#F59E0B; --danger:#E5484D; --info:#5B8DEF;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 14px 40px rgba(0,0,0,.45);
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:"Archivo","Segoe UI",system-ui,sans-serif;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px 96px}
+h1,h2,h3{text-wrap:balance;margin:0}
+p{margin:0}
+.masthead{padding:52px 0 30px;border-bottom:1px solid var(--border);display:grid;gap:16px}
+.eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.eyebrow b{color:var(--brand);font-weight:600}
+.masthead h1{font-size:clamp(34px,5.4vw,56px);font-weight:800;letter-spacing:-.025em;line-height:1.02}
+.lede{font-size:17px;color:var(--muted);max-width:66ch}
+.lede b{color:var(--fg);font-weight:600}
+section{padding:50px 0 0}
+.shead{display:grid;gap:8px;margin-bottom:26px;max-width:74ch}
+.shead h2{font-size:clamp(22px,2.6vw,30px);font-weight:700;letter-spacing:-.015em}
+.shead p{color:var(--muted);font-size:15px}
+.snum{font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);font-weight:600}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13.5px;color:var(--muted)}
+.flow span{background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:4px 12px;color:var(--fg)}
+.flow i{font-style:normal}
+
+/* telefony */
+.screens{display:grid;gap:40px 26px;grid-template-columns:repeat(auto-fit,minmax(330px,1fr))}
+.screenblock{display:grid;gap:16px;justify-items:center;align-content:start}
+.caption{max-width:38ch;display:grid;gap:6px}
+.caption h3{font-size:15.5px;font-weight:700;display:flex;gap:9px;align-items:baseline}
+.caption h3 i{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--brand)}
+.caption p{font-size:13px;color:var(--muted)}
+.caption p b{color:var(--fg)}
+.phone{width:340px;padding:11px;border-radius:38px;background:linear-gradient(160deg,#3a4152,#161a22);box-shadow:var(--shadow);flex:none}
+.device{
+  --d-bg:#0B1220;--d-surface:#12161F;--d-panel:#1A212E;--d-fg:#E6EDF3;--d-muted:#9FB0C3;--d-border:#2A3441;
+  --d-brand:#44D62C;--d-ink:#080808;--d-danger:#F85149;--d-warn:#E3A008;--d-info:#4AA3FF;--d-violet:#C084FC;
+  --d-prot:#2DD4BF; /* akcent modułu Protokół */
+  width:318px;height:672px;border-radius:28px;overflow:hidden;background:var(--d-bg);color:var(--d-fg);
+  font-family:"Roboto",system-ui,sans-serif;font-size:14px;line-height:1.4;display:flex;flex-direction:column;position:relative;
+}
+.statusbar{display:flex;justify-content:space-between;padding:8px 16px 2px;font-size:11px;color:var(--d-muted);font-variant-numeric:tabular-nums;flex:none}
+.topbar{display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:4px 8px;flex:none}
+.iconbtn{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--d-fg);position:relative}
+svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.screen{flex:1;min-height:0;overflow:hidden;padding:0 12px 10px;display:flex;flex-direction:column;gap:8px}
+
+/* pulpit */
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.tile{background:var(--d-surface);border:1px solid var(--d-border);border-radius:14px;padding:11px 10px;display:grid;gap:4px;position:relative}
+.tile .ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 20%,transparent);color:var(--c)}
+.tile b{font-size:12.5px;font-weight:500}
+.tile span{font-size:10px;color:var(--d-muted);line-height:1.3}
+.tile.hot{border-color:color-mix(in srgb,var(--c) 60%,var(--d-border));box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,transparent)}
+.tile .cnt{position:absolute;top:9px;right:9px;font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--c);color:var(--d-ink)}
+.tile .new{position:absolute;top:9px;right:9px;font-size:9px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--d-info);color:var(--d-ink)}
+
+/* rolki */
+.reel{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;gap:8px}
+.reelcard{flex:1;border-radius:18px;background:linear-gradient(170deg,color-mix(in srgb,var(--d-prot) 16%,var(--d-surface)),var(--d-surface) 55%);border:1px solid color-mix(in srgb,var(--d-prot) 40%,var(--d-border));padding:16px 14px;display:flex;flex-direction:column;gap:10px}
+.reelpeek{height:46px;flex:none;border-radius:16px 16px 0 0;background:var(--d-surface);border:1px solid var(--d-border);border-bottom:none;padding:9px 14px;display:flex;justify-content:space-between;font-size:11.5px;color:var(--d-muted)}
+.reelpeek b{color:var(--d-fg);font-weight:500}
+.pager{position:absolute;right:-4px;top:40%;display:grid;gap:5px}
+.pager i{width:5px;height:5px;border-radius:50%;background:var(--d-border);display:block}
+.pager i[data-on]{height:16px;border-radius:3px;background:var(--d-prot)}
+.kl{font-size:19px;font-weight:500;line-height:1.2}
+.ad{font-size:12px;color:var(--d-muted)}
+.pairs{display:grid;gap:6px}
+.pair{display:flex;align-items:center;gap:8px;background:var(--d-panel);border-radius:11px;padding:8px 10px;font-size:12.5px}
+.pair b{flex:1;font-weight:500}
+.pair span{font-size:10.5px;color:var(--d-muted)}
+.bar{height:6px;border-radius:3px;background:var(--d-panel);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--d-prot);border-radius:3px}
+.meta{display:flex;flex-wrap:wrap;gap:5px}
+.sc{font-size:9.5px;padding:2px 7px;border-radius:999px;border:1px solid var(--d-border);color:var(--d-muted)}
+.sc.ufh{color:#7FD1FF;border-color:color-mix(in srgb,#7FD1FF 45%,var(--d-border))}
+.sc.wk{color:var(--d-violet);border-color:color-mix(in srgb,var(--d-violet) 45%,var(--d-border))}
+.sc.ok{color:var(--d-brand);border-color:color-mix(in srgb,var(--d-brand) 45%,var(--d-border))}
+.sc.warn{color:var(--d-warn);border-color:color-mix(in srgb,var(--d-warn) 45%,var(--d-border))}
+.sc.bad{color:var(--d-danger);border-color:color-mix(in srgb,var(--d-danger) 45%,var(--d-border))}
+.hint{font-size:10.5px;color:var(--d-muted);text-align:center;display:flex;justify-content:center;align-items:center;gap:5px}
+
+/* nagłówek protokołu */
+.phead{background:var(--d-surface);border:1px solid var(--d-border);border-radius:13px;padding:9px 11px;display:grid;gap:6px;flex:none}
+.phead .r1{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.phead .r1 b{font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead .r1 span{font-size:10px;color:var(--d-muted);white-space:nowrap}
+.phead .r2{display:flex;justify-content:space-between;font-size:10.5px;color:var(--d-muted)}
+.phead .sync{color:var(--d-info);display:inline-flex;gap:4px;align-items:center}
+.phead .sync svg{width:12px;height:12px}
+
+/* zakładki swipe */
+.tabs{display:flex;background:var(--d-panel);border-radius:999px;padding:3px;gap:3px;flex:none}
+.tabs span{flex:1;text-align:center;font-size:12px;padding:6px 4px;border-radius:999px;color:var(--d-muted)}
+.tabs span[data-on]{background:color-mix(in srgb,var(--d-prot) 24%,var(--d-surface));color:var(--d-prot);font-weight:700}
+
+.list{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:6px}
+.grp{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--d-muted);font-weight:700;padding-top:3px;display:flex;justify-content:space-between}
+.item{background:var(--d-surface);border:1px solid var(--d-border);border-radius:12px;padding:8px 10px;display:flex;gap:9px;align-items:center}
+.item .no{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--d-muted);width:22px;flex:none}
+.item .nm{flex:1;min-width:0;display:grid;gap:3px}
+.item .nm b{font-size:12.2px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .nm span{font-size:10px;color:var(--d-muted);display:flex;gap:6px;align-items:center}
+.item .nm span svg{width:12px;height:12px}
+.prog{font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--d-muted);flex:none}
+.item[data-st="part"]{border-left:3px solid var(--d-warn)}
+.item[data-st="fix"]{border-left:3px solid var(--d-danger)}
+.item[data-st="done"]{border-left:3px solid var(--d-brand)}
+.item[data-st="lock"]{opacity:.55}
+.sub{margin-left:16px}
+
+/* plansza zadania */
+.box{background:var(--d-surface);border:1px solid var(--d-border);border-radius:13px;padding:10px 11px;display:grid;gap:7px}
+.box h4{margin:0;font-size:13.5px;font-weight:500}
+.box p{font-size:11.3px;color:var(--d-muted)}
+.box .lbl{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--d-muted);font-weight:700}
+.adders{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.adders div{background:var(--d-panel);border:1px solid var(--d-border);border-radius:12px;padding:9px 2px 7px;display:grid;justify-items:center;gap:3px;font-size:10px;color:var(--d-muted)}
+.adders div.req{border-color:color-mix(in srgb,var(--d-prot) 60%,var(--d-border));color:var(--d-fg)}
+.adders svg{width:20px;height:20px}
+.thumbs{display:flex;gap:6px}
+.th{width:78px;height:62px;border-radius:9px;position:relative;overflow:hidden;flex:none;background:
+  radial-gradient(circle at 30% 40%,#8a96a8 0 9px,transparent 10px),
+  linear-gradient(115deg,#3b4658 0 40%,#56637a 40% 55%,#2d3646 55%)}
+.th.b{background:radial-gradient(circle at 60% 50%,#c0a070 0 11px,transparent 12px),linear-gradient(160deg,#4a5264,#262c38)}
+.th .stamp{position:absolute;left:0;right:0;bottom:0;font-size:6.5px;line-height:1.25;padding:2px 3px;background:rgba(0,0,0,.6);color:#e6edf3;font-family:"IBM Plex Mono",monospace}
+.th .flag{position:absolute;top:3px;right:3px;font-size:8px;padding:0 4px;border-radius:5px;background:var(--d-brand);color:var(--d-ink);font-weight:700}
+.th.add{background:var(--d-panel);border:1px dashed var(--d-border);display:grid;place-items:center;color:var(--d-muted);font-size:20px}
+.links{display:flex;gap:8px;flex-wrap:wrap}
+.lnk{font-size:11px;color:var(--d-muted);border:1px solid var(--d-border);border-radius:999px;padding:4px 10px;display:inline-flex;gap:5px;align-items:center}
+.lnk svg{width:13px;height:13px}
+.lnk.bad{color:var(--d-danger);border-color:color-mix(in srgb,var(--d-danger) 45%,var(--d-border))}
+.btn{border-radius:14px;padding:13px;text-align:center;font-weight:700;font-size:14px;background:var(--d-prot);color:var(--d-ink);flex:none}
+.btn.off{background:var(--d-panel);color:var(--d-muted);border:1px solid var(--d-border);font-weight:500}
+.btn.ghost{background:var(--d-panel);color:var(--d-fg);border:1px solid var(--d-border);font-weight:500;font-size:13px}
+.btn.green{background:var(--d-brand)}
+.spacer{flex:1}
+
+/* część wspólna */
+.opt{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.opt span{font-size:10.5px;text-align:center;padding:7px 3px;border-radius:10px;background:var(--d-panel);border:1px solid var(--d-border);color:var(--d-muted)}
+.opt span[data-on]{border-color:var(--d-prot);color:var(--d-prot);font-weight:700}
+.info{display:grid;gap:2px;padding:5px 0;border-bottom:1px solid var(--d-border)}
+.info:last-child{border-bottom:none}
+.info .t{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:500}
+.info .v{font-size:11px;color:var(--d-muted)}
+.info .was{font-size:10px;color:var(--d-warn)}
+.yn{display:flex;gap:4px}
+.yn span{font-size:9.5px;padding:3px 7px;border-radius:999px;border:1px solid var(--d-border);color:var(--d-muted)}
+.yn span[data-on]{background:color-mix(in srgb,var(--d-brand) 20%,transparent);border-color:var(--d-brand);color:var(--d-brand);font-weight:700}
+.yn span.ch[data-on]{background:color-mix(in srgb,var(--d-warn) 20%,transparent);border-color:var(--d-warn);color:var(--d-warn)}
+.ext{font-size:11px;padding:7px 9px;border-radius:10px;background:color-mix(in srgb,var(--d-brand) 10%,transparent);border:1px solid color-mix(in srgb,var(--d-brand) 35%,transparent);color:var(--d-brand)}
+
+/* dialog */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.sheet{width:100%;background:var(--d-surface);border-radius:20px 20px 0 0;padding:16px 14px 14px;display:grid;gap:10px;border-top:1px solid var(--d-border)}
+.sheet h4{margin:0;font-size:15px;font-weight:500}
+.sheet .cmp{display:grid;gap:6px}
+.sheet .cmp div{font-size:11.5px;border-radius:10px;padding:8px 10px;background:var(--d-panel)}
+.sheet .cmp div small{display:block;font-size:9.5px;color:var(--d-muted);letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin-bottom:2px}
+.sheet .cmp div.new{border:1px solid var(--d-warn)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+
+/* zgodność */
+.offer{display:grid;gap:4px;font-size:11.5px}
+.offer div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--d-border);padding:4px 0}
+.offer div span{color:var(--d-muted)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.choice span{text-align:center;padding:11px 4px;border-radius:12px;font-size:12.5px;font-weight:500;background:var(--d-panel);border:1px solid var(--d-border)}
+.choice span.ok[data-on]{border-color:var(--d-brand);color:var(--d-brand);background:color-mix(in srgb,var(--d-brand) 12%,transparent)}
+.choice span.bad[data-on]{border-color:var(--d-danger);color:var(--d-danger);background:color-mix(in srgb,var(--d-danger) 12%,transparent)}
+textarea.fake{width:100%;height:58px;border-radius:10px;background:var(--d-panel);border:1px solid var(--d-border);color:var(--d-fg);font:inherit;font-size:11.5px;padding:7px 9px;resize:none}
+
+/* próba */
+.gauge{display:flex;justify-content:space-between;align-items:flex-end}
+.gauge .big{font-size:34px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1}
+.gauge .big small{font-size:14px;color:var(--d-muted);margin-left:3px}
+.gauge .tm{text-align:right;font-size:11px;color:var(--d-muted)}
+.gauge .tm b{display:block;font-size:20px;color:var(--d-fg);font-weight:500;font-variant-numeric:tabular-nums}
+.crit{display:grid;gap:4px;font-size:11px}
+.crit div{display:flex;gap:7px;align-items:center}
+.crit i{font-style:normal;width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font-size:9px;font-weight:700;flex:none}
+.crit .y i{background:var(--d-brand);color:var(--d-ink)}
+.crit .w i{border:1.5px solid var(--d-muted);color:var(--d-muted)}
+
+/* aparat */
+.cam{flex:1;position:relative;background:
+  radial-gradient(ellipse at 45% 52%,#c49a5a 0 18px,#8f6b38 19px 23px,transparent 24px),
+  linear-gradient(90deg,transparent 0 30%,#d8d2c4 30% 34%,transparent 34%),
+  linear-gradient(90deg,transparent 0 56%,#d8d2c4 56% 60%,transparent 60%),
+  linear-gradient(170deg,#4e5868,#232934);margin:0 -12px}
+.cam .ovl{position:absolute;left:10px;right:10px;bottom:10px;font-family:"IBM Plex Mono",monospace;font-size:9.5px;line-height:1.45;background:rgba(0,0,0,.55);color:#fff;padding:6px 8px;border-radius:7px}
+.cam .tag{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:11px;color:#fff}
+.cam .tag span{background:rgba(0,0,0,.5);padding:3px 9px;border-radius:999px}
+.cam .ghost{position:absolute;right:10px;top:46px;width:70px;height:56px;border-radius:8px;border:1.5px dashed rgba(255,255,255,.6);display:grid;place-items:center;font-size:9px;color:#fff;text-align:center;background:rgba(0,0,0,.35)}
+.shutter{display:flex;justify-content:space-around;align-items:center;padding:12px 0 4px;flex:none}
+.shutter .s{width:62px;height:62px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
+.shutter .s i{width:48px;height:48px;border-radius:50%;background:#fff;display:block}
+.shutter span{font-size:11px;color:var(--d-muted)}
+.shutter span[data-on]{color:var(--d-prot);font-weight:700}
+
+/* miniatury zdjęć w wierszach */
+.minis{display:flex;gap:3px;flex:none}
+.mi{width:30px;height:24px;border-radius:5px;position:relative;overflow:hidden;flex:none;border:1px solid rgba(255,255,255,.08)}
+.mi.a{background:radial-gradient(circle at 55% 50%,#c49a5a 0 5px,#8f6b38 6px 7px,transparent 8px),linear-gradient(90deg,transparent 0 30%,#d8d2c4 30% 38%,transparent 38%),linear-gradient(170deg,#4e5868,#232934)}
+.mi.b{background:linear-gradient(90deg,transparent 0 25%,#b9c2cf 25% 75%,transparent 75%),linear-gradient(0deg,#5d4a36 0 30%,#7b8494 30%)}
+.mi.c{background:repeating-linear-gradient(0deg,#3f6f8f 0 2px,#2a3441 2px 6px),linear-gradient(#2a3441,#2a3441)}
+.mi.d{background:linear-gradient(160deg,#6b7587 0 45%,#3a4252 45%),radial-gradient(circle at 70% 30%,#e8e2c8 0 3px,transparent 4px)}
+.mi.e{background:radial-gradient(circle at 50% 55%,#e6edf3 0 6px,#1a212e 7px 8px,#e6edf3 9px 10px,transparent 11px),linear-gradient(170deg,#4a5264,#262c38)}
+.mi.f{background:linear-gradient(0deg,#4b6b3a 0 35%,#9aa7b8 35% 40%,#6f7f91 40%)}
+.mi.v::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;font-size:9px;color:#fff;background:rgba(0,0,0,.35)}
+.mi.more{background:var(--d-panel);display:grid;place-items:center;font-size:9px;color:var(--d-muted);font-weight:700}
+.info .t .minis{margin-left:auto;margin-right:6px}
+.sheet .cmp div.minis{margin-top:6px;padding:0;background:none;border:none;border-radius:0}
+.legend{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.lg{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 16px;display:grid;gap:6px}
+.lg h3{font-size:14.5px;font-weight:700}
+.lg p{font-size:13.5px;color:var(--muted)}
+.lg p b{color:var(--fg)}
+</style>
+<body>
+<div class="wrap">
+
+<header class="masthead">
+  <div class="eyebrow"><b>Makieta</b> · ekotak.app Android · moduł Protokół · 27.11.2026</div>
+  <h1>Protokół z wykonywanych instalacji</h1>
+  <p class="lede">Osobny kafelek <b>Protokół</b> otwiera tylko montaże z dzisiaj. Każdy protokół ma <b>część wspólną budowy</b> (klucze, gruz, brama, prąd) i <b>checklisty per instalacja × etap</b> — tu wod-kan i ogrzewanie podłogowe, etap 1. Na razie bez podpisu klienta, PDF i kontroli AI.</p>
+  <div class="flow"><span>Pulpit → Protokół</span><i>→</i><span>Rolki montaży z dziś</span><i>→</i><span>Część wspólna</span><i>→</i><span>Do wykonania ⇄ Wykonano</span><i>→</i><span>Plansza punktu</span><i>→</i><span>Zatwierdzenie etapu</span></div>
+</header>
+
+<section>
+  <div class="shead"><div class="snum">01 · Wejście</div><h2>Kafelek i montaże z dzisiaj</h2>
+    <p>Montaż wielodniowy pokazuje się każdego dnia. Gdy ekipa ma kilka niezakończonych montaży, przewija się je w pionie jak rolki.</p></div>
+  <div class="screens">
+
+    <!-- 1. Pulpit -->
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>7:42</span><span>LTE ▮▮▮ 86%</span></div>
+        <div class="topbar"><div class="iconbtn"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div></div>
+        <div class="screen">
+          <div class="tiles">
+            <div class="tile hot" style="--c:var(--d-prot)"><em class="cnt">2</em>
+              <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+              <b>Protokół</b><span>2 montaże dziś · etap 1 OP 64%</span></div>
+            <div class="tile" style="--c:#4F8CFF">
+              <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></div>
+              <b>Montaże</b><span>pakowanie · dojazd · robota</span></div>
+            <div class="tile" style="--c:#F59E0B">
+              <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M3 12h4M3 6h7M3 18h7"/></svg></div>
+              <b>Zadania</b><span>3 na dziś</span></div>
+            <div class="tile" style="--c:#C084FC">
+              <div class="ic"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></div>
+              <b>Kalendarz</b><span>Harmonogram ekipy</span></div>
+            <div class="tile" style="--c:#44D62C">
+              <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+              <b>Komunikator</b><span>Ekipa Nowak</span></div>
+            <div class="tile" style="--c:#4AA3FF">
+              <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s8-6 8-12a8 8 0 0 0-16 0c0 6 8 12 8 12z"/><circle cx="12" cy="10" r="3"/></svg></div>
+              <b>Mapa</b><span>Nawiguj na budowę</span></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>01</i>Pulpit — nowy kafelek</h3>
+        <p>Licznik = <b>niezakończone montaże z dzisiaj</b> z opublikowanego harmonogramu. Kafelek „Montaże" zostaje do pakowania i dojazdu; jego krok „Protokół" otwiera ten sam ekran.</p></div>
+    </div>
+
+    <!-- 2. Rolki -->
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>7:43</span><span>LTE ▮▮▮ 86%</span></div>
+        <div class="topbar"><div class="iconbtn"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div></div>
+        <div class="screen">
+          <div class="reel">
+            <div class="reelcard">
+              <div class="meta"><span class="sc">Dziś · dzień 2 z 3</span><span class="sc warn">w trakcie</span></div>
+              <div><div class="kl">Jan Kowalski</div><div class="ad">ul. Lipowa 14, Pyskowice · 18 km</div></div>
+              <div class="pairs">
+                <div class="pair"><svg class="i" style="color:var(--d-prot)" viewBox="0 0 24 24"><path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg><b>Część wspólna budowy</b><span class="sc ok">✓</span></div>
+                <div class="pair"><svg class="i" style="color:var(--d-violet)" viewBox="0 0 24 24"><path d="M12 2v6M8 8h8v4a4 4 0 0 1-8 0z"/><path d="M12 16v6"/></svg><b>Wod-kan</b><span>6/9</span></div>
+                <div class="pair"><svg class="i" style="color:#7FD1FF" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg><b>Podłogówka · etap 1</b><span>14/22</span></div>
+              </div>
+              <div class="bar"><i style="width:64%"></i></div>
+              <div class="minis"><span class="mi a"></span><span class="mi a"></span><span class="mi b"></span><span class="mi c v"></span><span class="mi b"></span><span class="mi more">+36</span></div>
+              <div class="ad">Ekipa Nowak · lider <b style="color:var(--d-fg);font-weight:500">Marek Nowak</b> · 3 pliki czekają na wysłanie</div>
+              <div class="spacer"></div>
+              <div class="btn">Otwórz protokół</div>
+            </div>
+            <div class="reelpeek"><b>Anna Wiśniewska · Gliwice</b><span>Podłogówka · etap 2</span></div>
+            <div class="pager"><i data-on></i><i></i></div>
+          </div>
+          <div class="hint">↑ przesuń w górę — następny montaż</div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>02</i>Rolki montaży z dzisiaj</h3>
+        <p>Jedna karta = jeden montaż. Pokazuje wszystkie pary <b>instalacja × etap</b> tego montażu (tu wod-kan + OP etap 1) i część wspólną. Przy jednym montażu ekran rolek jest pomijany.</p></div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="shead"><div class="snum">02 · Część wspólna budowy</div><h2>Przygotowanie — jedno dla całego deala</h2>
+    <p>Pierwsza ekipa wypełnia, kolejne potwierdzają „bez zmian" albo „zmień". Późniejszy wpis jest ważniejszy, ale aplikacja zawsze pyta i zachowuje poprzednią wartość.</p></div>
+  <div class="screens">
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>7:45</span><span>LTE ▮▮▮ 85%</span></div>
+        <div class="topbar"><div class="iconbtn"><svg class="i" viewBox="0 0 24 24"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg></div></div>
+        <div class="screen">
+          <div class="phead"><div class="r1"><b>Część wspólna · Kowalski</b><span>4 z 6 potwierdzone</span></div></div>
+          <div class="box">
+            <div class="lbl">Otwarcie budowy</div>
+            <div class="opt"><span>Gospodarz</span><span>Schowany klucz</span><span data-on>Przekazany klucz</span></div>
+            <div style="display:flex;gap:8px;align-items:center"><p style="flex:1">Klucz: <b style="color:var(--d-fg)">u Marka Nowaka</b> od 25.11 · przekazanie ✓</p><div class="minis"><span class="mi d"></span><span class="mi d"></span></div></div>
+          </div>
+          <div class="box" style="gap:0">
+            <div class="lbl" style="margin-bottom:3px">Ważne informacje</div>
+            <div class="info"><div class="t">Parking<div class="minis"><span class="mi f"></span></div><div class="yn"><span data-on>bez zmian</span><span class="ch">zmień</span></div></div><div class="v">Na podjeździe, lewa strona · 🎤 0:12</div></div>
+            <div class="info"><div class="t">Gruz<div class="minis"><span class="mi f"></span><span class="mi f v"></span></div><div class="yn"><span>bez zmian</span><span class="ch" data-on>zmień</span></div></div><div class="v">Prawy róg działki, przy płocie</div><div class="was">Było: lewy róg działki · etap 1, J. Lis, 18.11</div></div>
+            <div class="info"><div class="t">Śmieci</div><div class="ext">Śmieci zabiera ekotak (z umowy)</div></div>
+            <div class="info"><div class="t">Brama garażowa<div class="minis"><span class="mi d"></span></div><div class="yn"><span>bez zmian</span><span class="ch">zmień</span></div></div><div class="v">Pilot w skrzynce na listy, kod 4471</div></div>
+            <div class="info"><div class="t">Prąd / bezpieczniki<div class="minis"><span class="mi b"></span></div><div class="yn"><span>bez zmian</span><span class="ch">zmień</span></div></div><div class="v">Rozdzielnia w garażu, gniazdo przy bramie</div></div>
+          </div>
+          <div class="links"><span class="lnk">+ Inne ustalenie</span></div>
+          <div class="spacer"></div>
+          <div class="btn off">Potwierdź część wspólną (2 brakują)</div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>03</i>Potwierdzenie przy wejściu</h3>
+        <p>Każde ustalenie tekstem albo głosem z transkrypcją, opcjonalnie ze zdjęciem lub filmem. <b>„Śmieci"</b> pyta tylko wtedy, gdy umowa zostawia je u inwestora.</p></div>
+    </div>
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>7:46</span><span>LTE ▮▮▮ 85%</span></div>
+        <div class="topbar"></div>
+        <div class="screen" style="opacity:.35">
+          <div class="phead"><div class="r1"><b>Część wspólna · Kowalski</b><span>4 z 6</span></div></div>
+          <div class="box"><div class="lbl">Ważne informacje</div><p>Parking…</p><p>Gruz…</p><p>Śmieci…</p></div>
+        </div>
+        <div class="scrim"><div class="sheet">
+          <h4>Zmienić miejsce na gruz?</h4>
+          <div class="cmp">
+            <div><small>Teraz · etap 1 OP, Jan Lis, 18.11</small>Lewy róg działki<div class="minis"><span class="mi f"></span></div></div>
+            <div class="new"><small>Nowe · Marek Nowak, dziś 7:46</small>Prawy róg działki, przy płocie<div class="minis"><span class="mi f"></span><span class="mi f v"></span></div></div>
+          </div>
+          <p style="font-size:11px;color:var(--d-muted)">Kolejne ekipy zobaczą nową wartość. Stara zostaje w historii.</p>
+          <div class="row2"><div class="btn ghost">Anuluj</div><div class="btn">Zmień</div></div>
+        </div></div>
+      </div></div>
+      <div class="caption"><h3><i>04</i>„Pytaj o zmiany"</h3>
+        <p>Zmiana wpisu innej ekipy zawsze przez to okno: <b>było → będzie</b>, z autorem i datą. Nic nie znika.</p></div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="shead"><div class="snum">03 · Praca</div><h2>Do wykonania ⇄ Wykonano</h2>
+    <p>Dwa ekrany przesuwane w poziomie. Przesunięcie zmienia tylko ekran — nigdy niczego nie zatwierdza (rękawice).</p></div>
+  <div class="screens">
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>9:12</span><span>— ▯▯▯ 79%</span></div>
+        <div class="topbar"><div class="iconbtn"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div></div>
+        <div class="screen">
+          <div class="phead">
+            <div class="r1"><b>Kowalski · Pyskowice</b><span>Ekipa Nowak</span></div>
+            <div class="bar"><i style="width:64%"></i></div>
+            <div class="r2"><span>Etap 1 OP: 64% · Wod-kan: 67%</span><span class="sync"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>3 czeka · offline</span></div>
+          </div>
+          <div class="tabs"><span data-on>Do wykonania · 11</span><span>Wykonano · 20</span></div>
+          <div class="list">
+            <div class="grp"><span>Podłogówka · etap 1</span><span>14/22</span></div>
+            <div class="item" data-st="done"><span class="no">1</span><div class="nm"><b>Miejsce skrzynek — R1, R2</b><span>📷 zdjęcie · klient potwierdził</span></div><div class="minis"><span class="mi b"></span><span class="mi b"></span></div><span class="prog">2/2</span></div>
+            <div class="item" data-st="part"><span class="no">3</span><div class="nm"><b>Złączki w podłodze</b><span>📷📷 nakładka + zapras · 7 złączek</span></div><div class="minis"><span class="mi a"></span><span class="mi a"></span><span class="mi more">+9</span></div><span class="prog">11/14</span></div>
+            <div class="item" data-st="fix"><span class="no">4</span><div class="nm"><b>Film trasy — R2</b><span style="color:var(--d-danger)">do poprawy: „nie widać złączki 6"</span></div><span class="prog">0/1</span></div>
+            <div class="item"><span class="no">5</span><div class="nm"><b>Próba szczelności — R1</b><span>📷📷 + manometr UT336P · 40 min</span></div><span class="prog">0/3</span></div>
+            <div class="item"><span class="no">5</span><div class="nm"><b>Próba szczelności — R2</b><span>📷📷 + manometr UT336P · 40 min</span></div><span class="prog">0/3</span></div>
+            <div class="item" data-st="part"><span class="no">6</span><div class="nm"><b>Zgodność rozdzielacza — R2</b><span style="color:var(--d-warn)">⚠ niezgodność czeka na biuro</span></div><div class="minis"><span class="mi b"></span></div><span class="prog">1/1</span></div>
+            <div class="item" data-st="lock"><span class="no">8</span><div class="nm"><b>Zabezpieczenie końcówek</b><span>🔒 po wszystkich pozostałych</span></div><span class="prog">0/2</span></div>
+            <div class="grp"><span>Wod-kan</span><span>6/9</span></div>
+            <div class="item"><span class="no">W3</span><div class="nm"><b>Próba ciśnieniowa wody</b><span>📷 + wynik</span></div><span class="prog">0/2</span></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>05</i>Do wykonania</h3>
+        <p>Grupy = pary <b>instalacja × etap</b>. Punkty powtarzane rozwinięte na R1, R2… Pasek: zielony gotowe, żółty w trakcie, czerwony do poprawy. Licznik plików czekających — w nagłówku.</p></div>
+    </div>
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>9:20</span><span>LTE ▮▮▯ 78%</span></div>
+        <div class="topbar"></div>
+        <div class="screen">
+          <div class="phead"><div class="r1"><b>3 · Złączki w podłodze</b><span>Etap 1 OP</span></div><div class="r2"><span>Numer = marker na budowie</span><span>7 złączek</span></div></div>
+          <div class="list">
+            <div class="item" data-st="done"><span class="no">1+2</span><div class="nm"><b>Złączki 1 i 2 — wspólne zdjęcia</b><span>nakładka ✓ · zapras ✓ · J. Lis</span></div><div class="minis"><span class="mi a"></span><span class="mi a"></span></div><span class="prog">2/2</span></div>
+            <div class="item" data-st="done"><span class="no">3</span><div class="nm"><b>Złączka 3</b><span>nakładka ✓ · zapras ✓</span></div><div class="minis"><span class="mi a"></span><span class="mi a"></span></div><span class="prog">2/2</span></div>
+            <div class="item" data-st="done"><span class="no">4</span><div class="nm"><b>Złączka 4</b><span>nakładka ✓ · zapras ✓ · z galerii</span></div><div class="minis"><span class="mi a"></span><span class="mi a"></span></div><span class="prog">2/2</span></div>
+            <div class="item" data-st="part"><span class="no">5</span><div class="nm"><b>Złączka 5</b><span>nakładka ✓ · zapras —</span></div><div class="minis"><span class="mi a"></span></div><span class="prog">1/2</span></div>
+            <div class="item" data-st="part"><span class="no">6</span><div class="nm"><b>Złączka 6</b><span>nakładka ✓ · zapras —</span></div><div class="minis"><span class="mi a"></span></div><span class="prog">1/2</span></div>
+            <div class="item"><span class="no">7</span><div class="nm"><b>Złączka 7</b><span>nakładka — · zapras —</span></div><span class="prog">0/2</span></div>
+          </div>
+          <div class="row2"><div class="btn ghost">Połącz 2 złączki</div><div class="btn">+ Złączka 8</div></div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>06</i>Złączki z przyciskiem +</h3>
+        <p>Liczba nieznana z góry — numer nadaje się kolejno. „Połącz" przypisuje jedno zdjęcie do dwóch sąsiednich numerów. Numeracja przechodzi do etapów 2 i 3 (tylko do odczytu).</p></div>
+    </div>
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>9:24</span><span>LTE ▮▮▯ 78%</span></div>
+        <div class="topbar"></div>
+        <div class="screen">
+          <div class="phead"><div class="r1"><b>3b · Złączka 7 — zapras</b><span>W trakcie</span></div></div>
+          <div class="box"><p>Zapras z widoczną kropką, rurą i numerem złączki napisanym markerem. Zdjęcie z bliska, z góry.</p></div>
+          <div class="box">
+            <div class="lbl">Dodaj dowód</div>
+            <div class="adders">
+              <div class="req"><svg class="i" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>Zdjęcie</div>
+              <div><svg class="i" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>Film</div>
+              <div><svg class="i" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>Głos</div>
+              <div><svg class="i" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>Tekst</div>
+            </div>
+          </div>
+          <div class="box">
+            <div class="lbl">Dowody · 1 z 1 wymaganych</div>
+            <div class="thumbs">
+              <div class="th b"><span class="flag">✓</span><span class="stamp">27.11 9:23 · 50.39N 18.62E<br>Kowalski · 3b zł. 7 · M.Nowak</span></div>
+              <div class="th add">+</div>
+            </div>
+          </div>
+          <div class="links"><span class="lnk">Nie dotyczy…</span><span class="lnk bad">Zgłoś niezgodność</span></div>
+          <div class="spacer"></div>
+          <div class="btn">Zatwierdź punkt</div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>07</i>Plansza punktu</h3>
+        <p>Wymagany rodzaj dowodu podświetlony. <b>Zatwierdź</b> aktywny dopiero przy komplecie. „Nie dotyczy" wymaga opisu. Zdjęć wzorcowych na start nie ma — ikona pojawi się, gdy dojdą.</p></div>
+    </div>
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>9:23</span><span>LTE ▮▮▯ 78%</span></div>
+        <div class="screen" style="padding-bottom:4px">
+          <div class="cam">
+            <div class="tag"><span>3b · Złączka 7</span><span>✕</span></div>
+            <div class="ovl">27.11.2026 09:23:41 · GPS 50.3912 N 18.6237 E ±6 m<br>Budowa: Kowalski, Pyskowice · Etap 1 OP<br>Punkt 3b, złączka 7 · Marek Nowak</div>
+          </div>
+          <div class="shutter"><span data-on>Zdjęcie</span><div class="s"><i></i></div><span>Film 20 s</span></div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>08</i>Aparat z nadrukiem</h3>
+        <p>Czas i GPS z chwili zdjęcia, nie wysyłki. <b>Oryginał bez nadruku</b> zostaje obok. Film do 20 s, kompresowany w telefonie. Z galerii można, ale z oznaczeniem „z galerii".</p></div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="shead"><div class="snum">04 · Punkty specjalne</div><h2>Zgodność z umową i próba szczelności</h2>
+    <p>Dane z kopii zrobionej przy podpisaniu umowy; obwody z rzutu audytu. Próba etapu 1 na zasadach UT336P.</p></div>
+  <div class="screens">
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>10:05</span><span>LTE ▮▮▮ 74%</span></div>
+        <div class="topbar"></div>
+        <div class="screen">
+          <div class="phead"><div class="r1"><b>6 · Zgodność rozdzielacza — R2</b><span>Etap 1 OP</span></div></div>
+          <div class="box">
+            <div class="lbl">Z umowy (podpisana 04.11)</div>
+            <div class="offer">
+              <div><span>Rozdzielacz</span><b>R2 · poddasze</b></div>
+              <div><span>Obwody (rzut audytu)</span><b>8</b></div>
+              <div><span>System</span><b>KAN-therm</b></div>
+              <div><span>Skrzynka</span><b>podtynkowa SWP-4</b></div>
+            </div>
+          </div>
+          <div class="choice"><span class="ok">Zgodne</span><span class="bad" data-on>Niezgodność</span></div>
+          <div class="box">
+            <div class="lbl">Opis niezgodności</div>
+            <div class="textarea fake" style="height:auto;background:var(--d-panel);border:1px solid var(--d-border);border-radius:10px;padding:7px 9px;font-size:11.5px">Na budowie 10 obwodów — klient dołożył łazienkę na poddaszu. 🎤 0:24</div>
+            <div class="thumbs"><div class="th"><span class="stamp">27.11 10:04 · R2</span></div><div class="th add">+</div></div>
+          </div>
+          <p style="font-size:10.5px;color:var(--d-muted)">Biuro, koordynator i opiekun dostaną informację. Do decyzji punkt i etap nie mogą być zatwierdzone. Decyzja = wpis w protokole.</p>
+          <div class="spacer"></div>
+          <div class="btn">Zgłoś niezgodność</div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>09</i>Zgodność z umową</h3>
+        <p>Telefon pokazuje stan z umowy; montażysta wybiera <b>Zgodne</b> albo opisuje różnicę ze zdjęciem. Bez aneksu — tylko wpis w protokole.</p></div>
+    </div>
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>11:31</span><span>LTE ▮▮▮ 71%</span></div>
+        <div class="topbar"><div class="iconbtn" style="color:var(--d-info)"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg></div></div>
+        <div class="screen">
+          <div class="phead"><div class="r1"><b>5 · Próba szczelności — R1</b><span>UT336P połączony</span></div></div>
+          <div class="box">
+            <div class="gauge"><div class="big">5,02<small>bar</small></div><div class="tm"><b>23:14</b>z 40 min</div></div>
+            <svg viewBox="0 0 280 80" style="width:100%;height:80px">
+              <line x1="0" y1="20" x2="280" y2="20" stroke="#2A3441" stroke-dasharray="3 3"/>
+              <line x1="0" y1="60" x2="280" y2="60" stroke="#2A3441" stroke-dasharray="3 3"/>
+              <polyline fill="none" stroke="#2DD4BF" stroke-width="2" points="0,36 20,35.6 40,35.8 60,35.7 80,35.9 100,35.8 120,36 140,36.1 160,36"/>
+              <line x1="160" y1="8" x2="160" y2="74" stroke="#9FB0C3" stroke-width="1"/>
+              <text x="2" y="16" fill="#9FB0C3" font-size="9">6 bar</text><text x="2" y="72" fill="#9FB0C3" font-size="9">4 bar</text>
+            </svg>
+            <div class="crit">
+              <div class="y"><i>✓</i>Start 4–6 bar (5,04)</div>
+              <div class="y"><i>✓</i>Spadek ≤ 0,05 bar (teraz 0,02)</div>
+              <div class="y"><i>✓</i>Brak skoków</div>
+              <div class="w"><i>·</i>40 minut</div>
+            </div>
+          </div>
+          <div class="box">
+            <div class="lbl">Wymagane zdjęcia · 2 z 2</div>
+            <div class="thumbs"><div class="th"><span class="flag">✓</span><span class="stamp">spięcie zasil./powrót</span></div><div class="th b"><span class="flag">✓</span><span class="stamp">manometr na R1</span></div></div>
+          </div>
+          <p style="font-size:10.5px;color:var(--d-muted)">Telefon przypomni o końcu próby. Wykres trafi do punktu jako zdjęcie. Ręczne wpisanie wyniku zostaje.</p>
+          <div class="spacer"></div>
+          <div class="btn off">Zapisz wynik po 40 min</div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>10</i>Próba szczelności R1</h3>
+        <p>Osobna próba dla <b>każdego rozdzielacza</b>. Punkt zamyka się dopiero po wyniku końcowym. Moduł UT336P z kopii roboczej — do podłączenia i sprawdzenia w pracy.</p></div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="shead"><div class="snum">05 · Koniec etapu</div><h2>Wykonano i zatwierdzenie przez lidera</h2>
+    <p>Przycisk dla lidera (wskazanego przez koordynatora; przy ekipie zewnętrznej — jej właściciela) pojawia się, gdy wszystko jest wykonane i nie ma otwartych niezgodności ani poprawek.</p></div>
+  <div class="screens">
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>15:48</span><span>LTE ▮▮▮ 52%</span></div>
+        <div class="topbar"></div>
+        <div class="screen">
+          <div class="phead">
+            <div class="r1"><b>Kowalski · Pyskowice</b><span>Ekipa Nowak</span></div>
+            <div class="bar"><i style="width:100%;background:var(--d-brand)"></i></div>
+            <div class="r2"><span>Etap 1 OP: 100%</span><span class="sync" style="color:var(--d-brand)">wszystko wysłane</span></div>
+          </div>
+          <div class="tabs"><span>Do wykonania · 0</span><span data-on>Wykonano · 31</span></div>
+          <div class="list">
+            <div class="grp"><span>Podłogówka · etap 1</span><span>22/22</span></div>
+            <div class="item" data-st="done"><span class="no">1</span><div class="nm"><b>Miejsce skrzynek — R1, R2</b><span>J. Lis · 25.11 8:10</span></div><div class="minis"><span class="mi b"></span><span class="mi b"></span></div></div>
+            <div class="item" data-st="done"><span class="no">2</span><div class="nm"><b>Miejsce urządzenia grzewczego</b><span>Nie dotyczy: „pompa w etapie kotłowni"</span></div></div>
+            <div class="item" data-st="done"><span class="no">3</span><div class="nm"><b>Złączki 1–7</b><span>M. Nowak · dziś 11:02</span></div><div class="minis"><span class="mi a"></span><span class="mi a"></span><span class="mi more">+12</span></div></div>
+            <div class="item" data-st="done"><span class="no">5</span><div class="nm"><b>Próba szczelności — R1, R2</b><span>zaliczona · 5,04 → 5,02 bar</span></div><div class="minis"><span class="mi e"></span><span class="mi e"></span></div></div>
+            <div class="item" data-st="done"><span class="no">6</span><div class="nm"><b>Zgodność — R2</b><span style="color:var(--d-brand)">niezgodność zatwierdzona · biuro, 13:40</span></div><div class="minis"><span class="mi b"></span></div></div>
+            <div class="item" data-st="done"><span class="no">8</span><div class="nm"><b>Zabezpieczenie końcówek</b><span>M. Nowak · 15:30</span></div><div class="minis"><span class="mi c"></span><span class="mi c"></span></div></div>
+          </div>
+          <div class="btn green">Zatwierdź etap 1 (lider)</div>
+        </div>
+      </div></div>
+      <div class="caption"><h3><i>11</i>Wykonano</h3>
+        <p>Każdą pozycję można otworzyć i poprawić — nowy dowód zastępuje stary, stary zostaje w historii. Zatwierdzenie odblokowuje etap 2, jeśli w Harmonogramie włączono blokadę.</p></div>
+    </div>
+
+    <div class="screenblock">
+      <div class="phone"><div class="device">
+        <div class="statusbar"><span>15:49</span><span>LTE ▮▮▮ 52%</span></div>
+        <div class="topbar"></div>
+        <div class="screen" style="opacity:.35"><div class="phead"><div class="r1"><b>Kowalski · Pyskowice</b></div></div></div>
+        <div class="scrim"><div class="sheet">
+          <h4>Zatwierdzić etap 1 ogrzewania podłogowego?</h4>
+          <div class="cmp">
+            <div><small>Podsumowanie</small>22 punkty · 2 „nie dotyczy" · 1 niezgodność zatwierdzona · 41 zdjęć, 3 filmy</div>
+            <div><small>Po zatwierdzeniu</small>Etap 2 (pętle, 02.12, Ekipa Lis) zostaje odblokowany. Koordynator i biuro dostaną informację.</div>
+          </div>
+          <div class="row2"><div class="btn ghost">Wróć</div><div class="btn green">Zatwierdzam</div></div>
+        </div></div>
+      </div></div>
+      <div class="caption"><h3><i>12</i>Potwierdzenie lidera</h3>
+        <p>Zawsze przez okno z podsumowaniem — bez gestu. Odrzucenie punktu po zatwierdzeniu cofa etap do „W trakcie".</p></div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <div class="shead"><div class="snum">06 · Poza tą makietą</div><h2>Co celowo nie jest narysowane</h2></div>
+  <div class="legend">
+    <div class="lg"><h3>Panel (Harmonogram)</h3><p>Wybór par <b>instalacja × etap</b> dla montażu, własny etap koordynatora, przełącznik blokady i wskazanie lidera — osobna makieta panelu przed E1.</p></div>
+    <div class="lg"><h3>Na później</h3><p>Ewidencja czasu i GPS telefonu, beacony BLE, kontrola zdjęć przez AI, zdjęcia wzorcowe, podpis klienta i PDF, push, karta „Wyjazd z budowy".</p></div>
+    <div class="lg"><h3>Offline</h3><p>Wszystko powyżej działa bez zasięgu: zapis lokalny i kolejka. Licznik „czeka" w nagłówku znika po wysłaniu.</p></div>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

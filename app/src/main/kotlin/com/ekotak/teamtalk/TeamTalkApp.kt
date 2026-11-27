@@ -19,6 +19,7 @@ import com.ekotak.teamtalk.data.sync.CalendarSyncScheduler
 import com.ekotak.teamtalk.data.sync.ContractSyncScheduler
 import com.ekotak.teamtalk.data.sync.DealCommsSyncScheduler
 import com.ekotak.teamtalk.data.sync.MontazSyncScheduler
+import com.ekotak.teamtalk.data.sync.ProtocolSyncScheduler
 import com.ekotak.teamtalk.data.sync.DealSyncScheduler
 import com.ekotak.teamtalk.data.sync.LeaveSyncScheduler
 import com.ekotak.teamtalk.data.sync.OrderSyncScheduler
@@ -63,6 +64,7 @@ class TeamTalkApp : Application(), Configuration.Provider {
     @Inject lateinit var dealCommsSyncScheduler: DealCommsSyncScheduler
 
     @Inject lateinit var montazSyncScheduler: MontazSyncScheduler
+    @Inject lateinit var protocolSyncScheduler: ProtocolSyncScheduler
 
     @Inject lateinit var meetingRecorder: MeetingRecorder
 
@@ -94,6 +96,8 @@ class TeamTalkApp : Application(), Configuration.Provider {
         contractSyncScheduler.scheduleSync()
         dealCommsSyncScheduler.scheduleSync()
         montazSyncScheduler.scheduleSync()
+        // Protokół: zdjęcia i filmy z piwnicy idą, gdy telefon wróci w zasięg.
+        protocolSyncScheduler.scheduleSync()
         // Spotkanie: proces zginął w trakcie nagrywania — plik ADTS da się odczytać
         // do ostatniej ramki, więc wysyłamy to, co zdążyło się nagrać.
         meetingRecorder.recoverOrphan()?.let {

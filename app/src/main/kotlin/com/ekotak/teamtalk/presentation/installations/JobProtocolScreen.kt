@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.ekotak.teamtalk.data.ble.LeakTestRecorder
 import com.ekotak.teamtalk.domain.model.ProtocolAnswer
 import com.ekotak.teamtalk.domain.model.ProtocolKind
 import com.ekotak.teamtalk.domain.model.ProtocolPhoto
@@ -47,6 +48,7 @@ import com.ekotak.teamtalk.domain.model.ProtocolQuestion
 import com.ekotak.teamtalk.domain.model.answered
 import com.ekotak.teamtalk.domain.model.groups
 import com.ekotak.teamtalk.domain.model.photosOk
+import com.ekotak.teamtalk.domain.montaz.LeakTest
 import com.ekotak.teamtalk.presentation.components.AppTopBar
 import com.ekotak.teamtalk.presentation.crm.SectionCard
 import com.ekotak.teamtalk.presentation.crm.SectionGap
@@ -55,6 +57,9 @@ import com.ekotak.teamtalk.presentation.crm.rememberFilePickers
 import com.ekotak.teamtalk.presentation.theme.OkGreen
 import com.ekotak.teamtalk.presentation.theme.Red600
 import com.ekotak.teamtalk.presentation.theme.SyncBlue
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * PROTOKÓŁ ODBIORU — pytania z ZAKRESU zlecenia, nie z jednego szablonu.
@@ -103,6 +108,7 @@ fun JobProtocolScreen(
         val protocol = state.protocol
         val (done, total) = state.protocolProgress
         val readOnly = protocol.closed
+        val leak = remember(protocol.items) { LeakTestQuestions.find(protocol.items) }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
@@ -154,6 +160,17 @@ fun JobProtocolScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                }
+                if (leak != null && !readOnly && group == leak.pressure.group) {
+                    item(key = "leak-test") {
+                        LeakTestCard(
+                            applyLabel = "Wpiszę: „${leak.pressure.label}” = ciśnienie startowe" +
+                                (leak.duration?.let { ", czas 40 min" } ?: "") +
+                                (leak.result?.let { ", szczelna ✓" } ?: "") +
+                                " i dołączę wykres jako zdjęcie.",
+                            onApply = { test, png -> applyLeakTest(viewModel, leak, test, png) },
+                        )
+                    }
                 }
                 items(questions.size, key = { "q-${questions[it].id}" }) { index ->
                     val question = questions[index]
@@ -388,6 +405,39 @@ private fun QuestionCard(
             )
         }
     }
+}
+
+/**
+ * Zaliczona próba z UT336P → trzy odpowiedzi + wykres przy pytaniu o ciśnienie.
+ * Zdjęcie idzie przez [JobViewModel.addPhoto], który i tak zapisuje protokół
+ * po dodaniu kadru, więc wynik nie zginie, gdy telefon wróci do kieszeni.
+ */
+private fun applyLeakTest(
+    viewModel: JobViewModel,
+    leak: LeakTestQuestions,
+    test: LeakTestRecorder.State,
+    png: ByteArray,
+) {
+    val v = test.verdict ?: return
+    val start = v.startBar ?: return
+    val hours = SimpleDateFormat("HH:mm", Locale("pl", "PL"))
+    val window = "${hours.format(Date(test.startedAt))}–${hours.format(Date(test.startedAt + LeakTest.DURATION_MS))}"
+    viewModel.setAnswer(leak.pressure.id) {
+        it.copy(
+            number = Math.round(start * 100) / 100.0,
+            note = "UT336P, powietrze: start ${LeakTest.fmt(start)} bar, koniec " +
+                "${v.endBar?.let { e -> LeakTest.fmt(e) } ?: "—"} bar, spadek " +
+                "${LeakTest.fmt(v.dropBar ?: 0.0)} bar w 40 min ($window)",
+        )
+    }
+    leak.duration?.let { q ->
+        val minutes = q.unit.contains("min", ignoreCase = true)
+        viewModel.setAnswer(q.id) { it.copy(number = if (minutes) 40.0 else LeakTest.DURATION_HOURS) }
+    }
+    leak.result?.let { q ->
+        viewModel.setAnswer(q.id) { it.copy(checked = true, note = "Zaliczona automatycznie z manometru UT336P") }
+    }
+    viewModel.addPhoto(leak.pressure.id, png, "proba-szczelnosci-${test.startedAt}.png")
 }
 
 /** „6" zamiast „6.0" — na budowie nikt nie wpisuje zer po przecinku. */

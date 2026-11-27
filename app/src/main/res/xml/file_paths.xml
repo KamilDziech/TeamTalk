@@ -20,4 +20,10 @@
       DO ZAPISU; po wgraniu plik z niego znika.
     -->
     <cache-path name="deal-camera" path="deal-camera/" />
+    <!--
+      Protokół montażu (moduł Protokoły): aparat i kamera zapisują dowód tutaj,
+      w filesDir — to jedyna kopia zdjęcia z piwnicy bez zasięgu, więc nie
+      może leżeć w cache, który system potrafi wyczyścić.
+    -->
+    <files-path name="protocol-capture" path="protocol/capture/" />
 </paths>

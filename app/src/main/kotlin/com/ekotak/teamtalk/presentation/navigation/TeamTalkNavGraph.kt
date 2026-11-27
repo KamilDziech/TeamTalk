@@ -51,6 +51,10 @@ import com.ekotak.teamtalk.presentation.assistant.AssistantScreen
 import com.ekotak.teamtalk.presentation.home.ModulePlaceholderScreen
 import com.ekotak.teamtalk.presentation.installations.JobPackingScreen
 import com.ekotak.teamtalk.presentation.installations.JobProtocolScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolItemScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolSiteScreen
+import com.ekotak.teamtalk.presentation.protocol.ProtocolTodayScreen
 import com.ekotak.teamtalk.presentation.installations.JobScreen
 import com.ekotak.teamtalk.presentation.installations.JobsScreen
 import com.ekotak.teamtalk.presentation.schedule.CrewScheduleScreen
@@ -316,6 +320,8 @@ private fun MainScreen(
                             // Kafelek „Montaże" — moduł montażysty (pakowanie,
                             // dojazd, protokół), nie planowanie z panelu.
                             "installations" -> "installations"
+                            // Kafelek „Protokół" — protokół montażu z dzisiaj (moduł Protokoły).
+                            "protocol" -> "protocol"
                             // Harmonogram ekip — planowanie koordynatora 1:1 z panelem.
                             "crew-schedule" -> "crew-schedule"
                             else -> "module/${module.key}"
@@ -584,6 +590,52 @@ private fun MainScreen(
                     JobProtocolScreen(
                         onNavigateBack = { navController.popBackStack() },
                         viewModel = hiltViewModel(parent),
+                    )
+                }
+            }
+
+            // ── Protokół (kafelek pulpitu, moduł Protokoły) ───────────────────
+            // Montaże z dzisiaj (rolki) → protokół montażu: „Do wykonania ⇄
+            // Wykonano", plansza punktu i część wspólna budowy. Trzy ekrany
+            // jednego montażu dzielą ViewModel (podgraf), a argument nazywa się
+            // `jobId`, bo po nim karta manometru UT336P wie, czyja jest próba.
+            composable("protocol") {
+                ProtocolTodayScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpen = { jobId -> navController.navigate("protocol/$jobId") },
+                )
+            }
+            navigation(
+                route = "protocol/{jobId}",
+                startDestination = "protocol/{jobId}/lista",
+                arguments = listOf(navArgument("jobId") { type = NavType.StringType }),
+            ) {
+                composable("protocol/{jobId}/lista") { entry ->
+                    val parent = remember(entry) { navController.getBackStackEntry("protocol/{jobId}") }
+                    val jobId = entry.arguments?.getString("jobId").orEmpty()
+                    ProtocolScreen(
+                        onNavigateBack = { navController.popBackStack() },
+                        onOpenItem = { target -> navController.navigate("protocol/$jobId/punkt?t=${Uri.encode(target)}") },
+                        onOpenSite = { navController.navigate("protocol/$jobId/budowa") },
+                        vm = hiltViewModel(parent),
+                    )
+                }
+                composable(
+                    route = "protocol/{jobId}/punkt?t={target}",
+                    arguments = listOf(navArgument("target") { type = NavType.StringType; defaultValue = "" }),
+                ) { entry ->
+                    val parent = remember(entry) { navController.getBackStackEntry("protocol/{jobId}") }
+                    ProtocolItemScreen(
+                        target = entry.arguments?.getString("target").orEmpty(),
+                        onNavigateBack = { navController.popBackStack() },
+                        vm = hiltViewModel(parent),
+                    )
+                }
+                composable("protocol/{jobId}/budowa") { entry ->
+                    val parent = remember(entry) { navController.getBackStackEntry("protocol/{jobId}") }
+                    ProtocolSiteScreen(
+                        onNavigateBack = { navController.popBackStack() },
+                        vm = hiltViewModel(parent),
                     )
                 }
             }
