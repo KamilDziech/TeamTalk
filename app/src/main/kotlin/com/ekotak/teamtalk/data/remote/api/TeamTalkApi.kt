@@ -1379,6 +1379,44 @@ interface TeamTalkApi {
     @GET("api/training/lessons/{id}/certificate")
     suspend fun downloadTrainingCertificate(@Path("id") id: String): ResponseBody
 
+    // ── Szkolenia v2 (2026-11-28): foldery, ranking, test pytanie po pytaniu ──
+
+    /** Foldery drzewa Bazy wiedzy z moimi lekcjami i miejscem w rankingu każdego. */
+    @GET("api/training/tree")
+    suspend fun getTrainingTree(): TrainingTreeDto
+
+    /** Ranking folderu (bez `folderId` — cała firma). */
+    @GET("api/training/ranking")
+    suspend fun getTrainingRanking(@Query("folderId") folderId: String?): RankingDto
+
+    /** Stan lekcji: film, blokada testu, otwarte i przerwane podejście. 403 = nieprzypisana. */
+    @GET("api/training/lessons/{id}/player")
+    suspend fun getTrainingPlayer(@Path("id") id: String): PlayerStateDto
+
+    /** Start testu — serwer losuje zestaw i unieważnia wcześniejsze rozpoczęte podejście. */
+    @POST("api/training/lessons/{id}/attempts")
+    suspend fun startTrainingAttempt(@Path("id") id: String): AttemptStateDto
+
+    @GET("api/training/attempts/{id}")
+    suspend fun getTrainingAttempt(@Path("id") id: String): AttemptStateDto
+
+    /** Odpowiedź na BIEŻĄCE pytanie (indeksy w kolejności pokazanej). Bez cofania. */
+    @POST("api/training/attempts/{id}/answer")
+    suspend fun answerTrainingAttempt(@Path("id") id: String, @Body body: AnswerRequest): AttemptStateDto
+
+    /** Po teście: tylko błędne pytania, z fragmentem filmu do obejrzenia. */
+    @GET("api/training/attempts/{id}/review")
+    suspend fun getTrainingReview(@Path("id") id: String): List<ReviewItemDto>
+
+    /** Postęp filmu u nas (wznawianie + bramka testu liczona na serwerze). */
+    @PUT("api/training/lessons/{id}/progress")
+    suspend fun saveTrainingProgress(@Path("id") id: String, @Body body: VideoProgressRequest): VideoProgressDto
+
+    /** Plik filmu u nas — pobieranie na Wi-Fi (strumień, bez trzymania w pamięci). */
+    @Streaming
+    @GET("api/training/lessons/{id}/video")
+    suspend fun downloadTrainingVideo(@Path("id") id: String): ResponseBody
+
     /**
      * „Moje poziomy" — wymogi i stan zalogowanego w domenach umiejętności.
      * Trasa spoza modułu szkoleń (`skill-catalog`), dostępna każdemu

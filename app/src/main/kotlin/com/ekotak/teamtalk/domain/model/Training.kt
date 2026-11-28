@@ -54,6 +54,22 @@ data class TrainingAssignment(
     /** Do kiedy zaliczenie jest ważne (`null` = bezterminowo). */
     val expiresAt: String?,
     val assignedBy: String?,
+    // ── v2 (2026-11-28) ──
+    /** Węzeł drzewa Bazy wiedzy, w którym leży lekcja (`null` = bez kategorii). */
+    val folderId: String? = null,
+    val version: Int = 1,
+    /** Lekcja w nowej (istotnej) wersji, jeszcze niezaliczona — plansza „v2”. */
+    val newVersion: Boolean = false,
+    val lastChangeNote: String? = null,
+    val failStreak: Int = 0,
+    val hasVideoFile: Boolean = false,
+    val videoSize: Long? = null,
+    val videoDurationSec: Int? = null,
+    val videoPositionSec: Int = 0,
+    val videoCompleted: Boolean = false,
+    /** Wynik do rankingu tej lekcji (średnia z 2 ostatnich podejść). */
+    val rankScore: Int? = null,
+    val rankDurationSec: Int? = null,
 )
 
 /** Materiał lekcji — bez pytań, te idą osobno i bez klucza odpowiedzi. */
@@ -67,6 +83,14 @@ data class TrainingLesson(
     val videoProvider: String,
     val passThreshold: Int,
     val validityMonths: Int?,
+    // ── v2 ──
+    val version: Int = 1,
+    val secondsPerQuestion: Int = 25,
+    val questionsPerAttempt: Int = 10,
+    /** Film wgrany do nas — strumień z API i pobieranie na Wi-Fi. */
+    val hasVideoFile: Boolean = false,
+    val videoSize: Long? = null,
+    val videoDurationSec: Int? = null,
 )
 
 /** Pytanie w wersji dla playera — API nie wysyła poprawnych odpowiedzi. */

@@ -72,7 +72,7 @@ private const val PLAYER_CSS =
  * Strona odtwarzacza. Dla YouTube z mostkiem raportującym postęp, dla reszty
  * gołe `iframe` — bez API dostawcy nie ma czego mierzyć.
  */
-private fun playerHtml(lesson: TrainingLesson): String {
+private fun playerHtml(lesson: TrainingLesson, startSec: Int = 0): String {
     val videoId = youtubeId(lesson.videoUrl)
     if (videoId != null) {
         return """
@@ -86,7 +86,7 @@ private fun playerHtml(lesson: TrainingLesson): String {
               function onYouTubeIframeAPIReady() {
                 player = new YT.Player('p', {
                   videoId: '$videoId',
-                  playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+                  playerVars: { playsinline: 1, rel: 0, modestbranding: 1, start: $startSec },
                   events: { onStateChange: onState, onError: onError }
                 });
               }
@@ -113,7 +113,7 @@ private fun playerHtml(lesson: TrainingLesson): String {
         """.trimIndent()
     }
 
-    val embed = loomEmbedUrl(lesson.videoUrl) ?: lesson.videoUrl
+    val embed = (loomEmbedUrl(lesson.videoUrl) ?: lesson.videoUrl) + (if (startSec > 0) "?t=$startSec" else "")
     return """
         <!doctype html><html><head>
         <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
@@ -166,10 +166,12 @@ fun LessonVideo(
     onEnded: () -> Unit,
     onFailed: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Start od sekundy — skok do fragmentu z przeglądu błędów. */
+    startSec: Int = 0,
 ) {
     // HTML zależy wyłącznie od linku — przebudowa przy każdej rekompozycji
     // przeładowywałaby odtwarzacz i gubiła to, co ktoś już obejrzał.
-    val html = remember(lesson.videoUrl, lesson.videoProvider) { playerHtml(lesson) }
+    val html = remember(lesson.videoUrl, lesson.videoProvider, startSec) { playerHtml(lesson, startSec) }
 
     AndroidView(
         modifier = modifier,

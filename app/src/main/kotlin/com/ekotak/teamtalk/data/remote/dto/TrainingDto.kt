@@ -24,6 +24,19 @@ data class MyAssignmentDto(
     val expiresAt: String? = null,
     /** Imię i nazwisko przypisującego — API oddaje gotowy napis albo `null`. */
     val assignedBy: String? = null,
+    // ── v2 (`GET /api/training/tree`) ──
+    val folderId: String? = null,
+    val version: Int = 1,
+    val newVersion: Boolean = false,
+    val lastChangeNote: String? = null,
+    val failStreak: Int = 0,
+    val hasVideoFile: Boolean = false,
+    val videoSize: Long? = null,
+    val videoDurationSec: Int? = null,
+    val videoPositionSec: Int = 0,
+    val videoCompleted: Boolean = false,
+    val rankScore: Int? = null,
+    val rankDurationSec: Int? = null,
 )
 
 @Serializable
@@ -37,6 +50,12 @@ data class TrainingLessonDto(
     val passThreshold: Int = 80,
     val validityMonths: Int? = null,
     val position: Int = 0,
+    val version: Int = 1,
+    val secondsPerQuestion: Int = 25,
+    val questionsPerAttempt: Int = 10,
+    val hasVideoFile: Boolean = false,
+    val videoSize: Long? = null,
+    val videoDurationSec: Int? = null,
 )
 
 @Serializable

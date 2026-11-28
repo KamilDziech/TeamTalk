@@ -37,6 +37,18 @@ fun MyAssignmentDto.toDomain(): TrainingAssignment = TrainingAssignment(
     completedAt = completedAt,
     expiresAt = expiresAt,
     assignedBy = assignedBy,
+    folderId = folderId,
+    version = version,
+    newVersion = newVersion,
+    lastChangeNote = lastChangeNote,
+    failStreak = failStreak,
+    hasVideoFile = hasVideoFile,
+    videoSize = videoSize,
+    videoDurationSec = videoDurationSec,
+    videoPositionSec = videoPositionSec,
+    videoCompleted = videoCompleted,
+    rankScore = rankScore,
+    rankDurationSec = rankDurationSec,
 )
 
 fun TrainingLessonDto.toDomain(): TrainingLesson = TrainingLesson(
@@ -47,6 +59,12 @@ fun TrainingLessonDto.toDomain(): TrainingLesson = TrainingLesson(
     videoProvider = videoProvider,
     passThreshold = passThreshold,
     validityMonths = validityMonths,
+    version = version,
+    secondsPerQuestion = secondsPerQuestion,
+    questionsPerAttempt = questionsPerAttempt,
+    hasVideoFile = hasVideoFile,
+    videoSize = videoSize,
+    videoDurationSec = videoDurationSec,
 )
 
 fun PlayableQuestionDto.toDomain(): PlayableQuestion = PlayableQuestion(
