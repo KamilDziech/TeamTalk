@@ -30,6 +30,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +88,14 @@ fun EmailComposeSheet(
      */
     senders: List<Pair<String, String>> = emptyList(),
     onPickSender: (String) -> Unit = {},
+    /**
+     * UDW (ukryta kopia). `null` = ekran nie obsługuje UDW i pola nie ma;
+     * inaczej pole schowane pod „+ UDW", jak w Gmailu.
+     */
+    bcc: String? = null,
+    onBccChange: (String) -> Unit = {},
 ) {
+    var showBcc by remember { mutableStateOf(!bcc.isNullOrEmpty()) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
 
@@ -190,6 +201,20 @@ fun EmailComposeSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (bcc != null) {
+                if (showBcc) {
+                    OutlinedTextField(
+                        value = bcc,
+                        onValueChange = onBccChange,
+                        label = { Text("UDW (ukryta kopia)") },
+                        supportingText = { Text("Pozostali adresaci nie zobaczą tych adresów.") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    TextButton(onClick = { showBcc = true }) { Text("+ UDW") }
+                }
+            }
             OutlinedTextField(
                 value = subject,
                 onValueChange = onSubjectChange,

@@ -1,6 +1,23 @@
 package com.ekotak.teamtalk.presentation.email
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.MarkEmailUnread
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.ekotak.teamtalk.domain.model.EmailFolder
+import com.ekotak.teamtalk.domain.model.EmailLabel
 import com.ekotak.teamtalk.domain.model.EmailThread
 import com.ekotak.teamtalk.domain.model.MailboxKind
 import com.ekotak.teamtalk.domain.model.MailboxScope
@@ -102,6 +120,28 @@ fun EmailScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var searchOpen by remember { mutableStateOf(false) }
+    var confirmPurge by remember { mutableStateOf(false) }
+
+    // Wstecz w trybie zaznaczania kończy zaznaczanie, a nie zamyka skrzynkę — jak w Gmailu.
+    BackHandler(enabled = state.selectionMode) { viewModel.clearSelection() }
+
+    if (confirmPurge) {
+        AlertDialog(
+            onDismissRequest = { confirmPurge = false },
+            title = { Text("Usunąć trwale?") },
+            text = {
+                Text("Zaznaczone wątki (${state.selected.size}) znikną na zawsze. Tego nie da się cofnąć.")
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmPurge = false; viewModel.bulkTrash() }) {
+                    Text("Usuń trwale")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPurge = false }) { Text("Anuluj") }
+            },
+        )
+    }
 
     LaunchedEffect(state.message, state.error) {
         val text = state.error ?: state.message
@@ -128,7 +168,25 @@ fun EmailScreen(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                AppTopBar(
+                if (state.selectionMode) {
+                    SelectionBar(
+                        state = state,
+                        onClose = viewModel::clearSelection,
+                        onSelectAll = viewModel::selectAll,
+                        onArchive = { viewModel.bulkMove(EmailFolder.ARCHIVE) },
+                        onTrash = {
+                            if (state.selectedThreads.any { it.folder == EmailFolder.TRASH }) {
+                                confirmPurge = true
+                            } else {
+                                viewModel.bulkTrash()
+                            }
+                        },
+                        onRead = { read -> viewModel.bulkRead(unread = !read) },
+                        onStar = viewModel::bulkStar,
+                        onLabel = viewModel::bulkLabel,
+                        onMove = viewModel::bulkMove,
+                    )
+                } else AppTopBar(
                     title = state.folder.label,
                     onNavigateBack = onNavigateBack,
                     actions = {
@@ -145,8 +203,10 @@ fun EmailScreen(
                 )
             },
             floatingActionButton = {
-                FloatingActionButton(onClick = viewModel::startCompose) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Nowa wiadomość")
+                if (!state.selectionMode) {
+                    FloatingActionButton(onClick = viewModel::startCompose) {
+                        Icon(Icons.Filled.Edit, contentDescription = "Nowa wiadomość")
+                    }
                 }
             },
         ) { padding ->
@@ -197,10 +257,11 @@ fun EmailScreen(
                             items(state.visibleThreads, key = { it.id }) { thread ->
                                 ThreadRow(
                                     thread = thread,
+                                    selected = thread.id in state.selected,
+                                    selectionMode = state.selectionMode,
                                     onOpen = { onOpenThread(thread.id) },
+                                    onToggleSelect = { viewModel.toggleSelect(thread.id) },
                                     onStar = { viewModel.toggleStar(thread) },
-                                    onArchive = { viewModel.move(thread, EmailFolder.ARCHIVE) },
-                                    onTrash = { viewModel.trash(thread) },
                                 )
                                 HorizontalDivider(
                                     color = MaterialTheme.colorScheme.outlineVariant,
@@ -226,6 +287,8 @@ fun EmailScreen(
             sending = composer.sending,
             onToChange = { value -> viewModel.updateComposer { it.copy(to = value) } },
             onCcChange = { value -> viewModel.updateComposer { it.copy(cc = value) } },
+            bcc = composer.bcc,
+            onBccChange = { value -> viewModel.updateComposer { it.copy(bcc = value) } },
             onSubjectChange = { value -> viewModel.updateComposer { it.copy(subject = value) } },
             onBodyChange = { value -> viewModel.updateComposer { it.copy(body = value) } },
             onAddAttachment = viewModel::addAttachment,
@@ -416,32 +479,57 @@ private fun FolderDrawer(
 /**
  * Wiersz listy: awatar z inicjałami, nadawca, temat, fragment i data —
  * dokładnie ta hierarchia, po której ludzie skanują skrzynkę w Gmailu.
- * Gwiazdka jest osobnym celem dotknięcia, a archiwum i kosz siedzą pod
- * przytrzymaniem, bo gest przesunięcia gryzie się z przewijaniem listy.
+ *
+ * Zaznaczanie jak w Gmailu na Androidzie (ustalenie 2026-12-01): dotknięcie
+ * kółka z inicjałami albo przytrzymanie wiersza włącza tryb zaznaczania, a
+ * w nim każde dotknięcie wiersza dokłada go albo zdejmuje. Archiwum, kosz
+ * i reszta akcji siedzą w pasku zaznaczenia nad listą.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ThreadRow(
     thread: EmailThread,
+    selected: Boolean,
+    selectionMode: Boolean,
     onOpen: () -> Unit,
+    onToggleSelect: () -> Unit,
     onStar: () -> Unit,
-    onArchive: () -> Unit,
-    onTrash: () -> Unit,
 ) {
-    var actionsOpen by remember { mutableStateOf(false) }
     val weight = if (thread.unread) FontWeight.Bold else FontWeight.Normal
 
-    Column(modifier = Modifier.fillMaxWidth().clickable { onOpen() }) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else Color.Transparent,
+            )
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() else onOpen() },
+                onLongClick = onToggleSelect,
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(
+                    if (selected) MaterialTheme.colorScheme.primary
+                    else avatarColor(thread.fromAddr),
+                )
+                .clickable(onClickLabel = "Zaznacz wątek") { onToggleSelect() },
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(avatarColor(thread.fromAddr)),
-            ) {
+            if (selected) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = "Zaznaczony",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
                 Text(
                     text = emailInitials(thread.fromName, thread.fromAddr),
                     color = Color.White,
@@ -449,126 +537,214 @@ private fun ThreadRow(
                     fontWeight = FontWeight.Bold,
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+        }
+        Spacer(modifier = Modifier.width(10.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = thread.who,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = weight,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (thread.messageCount > 1) {
-                        Text(
-                            text = " ${thread.messageCount} ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        text = formatThreadDate(thread.lastAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = weight,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = thread.subject,
+                    text = thread.who,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = weight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (thread.hasAttachment) Text("📎 ", fontSize = 12.sp)
+                if (thread.messageCount > 1) {
                     Text(
-                        text = thread.snippet,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = " ${thread.messageCount} ",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    thread.labels.forEach { label ->
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = labelColor(label.color).copy(alpha = 0.16f),
-                        ) {
-                            Text(
-                                text = label.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = labelColor(label.color),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
-                            )
-                        }
-                    }
-                    if (thread.dealId != null) {
-                        Text(
-                            text = "🔗 deal",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (thread.pendingSync) {
-                        Text(
-                            text = "W kolejce",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SyncBlue,
-                        )
-                    }
-                }
+                Text(
+                    text = formatThreadDate(thread.lastAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = weight,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onStar, modifier = Modifier.size(32.dp)) {
-                    Icon(
-                        imageVector = if (thread.starred) Icons.Filled.Star
-                        else Icons.Filled.StarBorder,
-                        contentDescription = if (thread.starred) "Odznacz" else "Oznacz gwiazdką",
-                        tint = if (thread.starred) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+            Text(
+                text = thread.subject,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = weight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (thread.hasAttachment) Text("📎 ", fontSize = 12.sp)
+                Text(
+                    text = thread.snippet,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                thread.labels.forEach { label ->
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = labelColor(label.color).copy(alpha = 0.16f),
+                    ) {
+                        Text(
+                            text = label.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = labelColor(label.color),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                if (thread.dealId != null) {
+                    Text(
+                        text = "🔗 deal",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(
-                    onClick = { actionsOpen = !actionsOpen },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Text("⋯", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (thread.pendingSync) {
+                    Text(
+                        text = "W kolejce",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SyncBlue,
+                    )
                 }
             }
         }
 
-        if (actionsOpen) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(start = 60.dp, bottom = 6.dp),
-            ) {
-                if (thread.folder != EmailFolder.ARCHIVE) {
-                    TextButton(onClick = { actionsOpen = false; onArchive() }) {
-                        Icon(
-                            Icons.Filled.Archive,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
+        IconButton(onClick = onStar, modifier = Modifier.size(32.dp)) {
+            Icon(
+                imageVector = if (thread.starred) Icons.Filled.Star
+                else Icons.Filled.StarBorder,
+                contentDescription = if (thread.starred) "Odznacz" else "Oznacz gwiazdką",
+                tint = if (thread.starred) StarGold
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** Gwiazdka w kolorze Gmaila — ta sama co w panelu (#f0b429). */
+private val StarGold = Color(0xFFF0B429)
+
+/**
+ * Pasek trybu zaznaczania — zastępuje górny pasek jak w Gmailu na Androidzie:
+ * ✕ i licznik po lewej, akcje po prawej, rzadsze w menu „⋮".
+ */
+@Composable
+private fun SelectionBar(
+    state: EmailViewModel.UiState,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onArchive: () -> Unit,
+    onTrash: () -> Unit,
+    onRead: (Boolean) -> Unit,
+    onStar: () -> Unit,
+    onLabel: (EmailLabel) -> Unit,
+    onMove: (EmailFolder) -> Unit,
+) {
+    val picked = state.selectedThreads
+    var menu by remember { mutableStateOf<String?>(null) }
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .height(52.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Filled.Close, contentDescription = "Zakończ zaznaczanie")
+            }
+            Text(
+                text = "${picked.size}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.folder != EmailFolder.ARCHIVE) {
+                IconButton(onClick = onArchive) {
+                    Icon(Icons.Filled.Archive, contentDescription = "Archiwizuj")
+                }
+            }
+            IconButton(onClick = onTrash) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = if (state.folder == EmailFolder.TRASH) "Usuń trwale" else "Do kosza",
+                )
+            }
+            val anyUnread = picked.any { it.unread }
+            IconButton(onClick = { onRead(!anyUnread) }) {
+                Icon(
+                    if (anyUnread) Icons.Filled.MarkEmailRead else Icons.Filled.MarkEmailUnread,
+                    contentDescription = if (anyUnread) "Oznacz jako przeczytane"
+                    else "Oznacz jako nieprzeczytane",
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = "more" }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Więcej")
+                }
+                DropdownMenu(expanded = menu == "more", onDismissRequest = { menu = null }) {
+                    val allStarred = picked.isNotEmpty() && picked.all { it.starred }
+                    DropdownMenuItem(
+                        text = { Text(if (allStarred) "Usuń gwiazdkę" else "Oznacz gwiazdką") },
+                        leadingIcon = {
+                            Icon(if (allStarred) Icons.Filled.StarBorder else Icons.Filled.Star, null)
+                        },
+                        onClick = { menu = null; onStar() },
+                    )
+                    if (state.labels.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("Etykieta…") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, null) },
+                            onClick = { menu = "label" },
                         )
-                        Text(" Archiwizuj")
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Przenieś do…") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, null) },
+                        onClick = { menu = "move" },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Zaznacz wszystkie") },
+                        leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
+                        onClick = { menu = null; onSelectAll() },
+                    )
+                }
+                DropdownMenu(expanded = menu == "label", onDismissRequest = { menu = null }) {
+                    state.labels.forEach { label ->
+                        val all = picked.isNotEmpty() &&
+                            picked.all { t -> t.labels.any { it.id == label.id } }
+                        DropdownMenuItem(
+                            text = { Text(label.name) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(labelColor(label.color)),
+                                )
+                            },
+                            trailingIcon = { if (all) Icon(Icons.Filled.Check, null) },
+                            onClick = { menu = null; onLabel(label) },
+                        )
                     }
                 }
-                TextButton(onClick = { actionsOpen = false; onTrash() }) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(if (thread.folder == EmailFolder.TRASH) " Usuń trwale" else " Do kosza")
+                DropdownMenu(expanded = menu == "move", onDismissRequest = { menu = null }) {
+                    EmailFolder.MOVE_TARGETS.filter { it != state.folder }.forEach { target ->
+                        DropdownMenuItem(
+                            text = { Text(target.label) },
+                            leadingIcon = { Text(folderIcon(target)) },
+                            onClick = { menu = null; onMove(target) },
+                        )
+                    }
                 }
             }
         }

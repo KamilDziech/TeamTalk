@@ -12,6 +12,7 @@ import com.ekotak.teamtalk.data.local.entity.EmailMutationEntity.Companion.KIND_
 import com.ekotak.teamtalk.data.local.entity.EmailMutationEntity.Companion.KIND_SEND
 import com.ekotak.teamtalk.data.local.entity.EmailMutationEntity.Companion.LOCAL_ID_PREFIX
 import com.ekotak.teamtalk.data.local.entity.EmailThreadEntity
+import com.ekotak.teamtalk.data.mapper.encodeLabelEntities
 import com.ekotak.teamtalk.data.mapper.toDomain
 import com.ekotak.teamtalk.data.mapper.toEntity
 import com.ekotak.teamtalk.data.remote.api.TeamTalkApi
@@ -103,7 +104,11 @@ class EmailRepositoryImpl @Inject constructor(
         } else {
             combine(
                 dao.observeFolders(id, scope.wire),
-                dao.observeThreads(id, scope.wire, folder.wire),
+                if (folder == EmailFolder.STARRED) {
+                    dao.observeStarredThreads(id, scope.wire)
+                } else {
+                    dao.observeThreads(id, scope.wire, folder.wire)
+                },
                 dao.observeLabels(),
                 dao.observePendingIds(),
                 syncedAt,
@@ -161,12 +166,19 @@ class EmailRepositoryImpl @Inject constructor(
         dao.upsertFolders(folders.map { it.toEntity(id, effective, now) })
 
         val threads = api.getEmailThreads(id, effective.wire, folder.wire)
-        dao.replaceFolderThreads(
-            accountId = id,
-            scope = effective.wire,
-            folder = folder.wire,
-            threads = threads.map { it.toEntity(id, effective, now) },
-        )
+        val entities = threads.map { it.toEntity(id, effective, now) }
+        if (folder == EmailFolder.STARRED) {
+            // Widok, nie folder: wątki wracają z PRAWDZIWYM folderem i lądują
+            // obok reszty swojego folderu; czyścimy wyłącznie nieaktualne gwiazdki.
+            dao.replaceStarredThreads(id, effective.wire, entities)
+        } else {
+            dao.replaceFolderThreads(
+                accountId = id,
+                scope = effective.wire,
+                folder = folder.wire,
+                threads = entities,
+            )
+        }
 
         runCatching { api.getEmailLabels() }
             .onSuccess { labels -> dao.replaceLabels(labels.map { it.toEntity(now) }) }
@@ -230,6 +242,9 @@ class EmailRepositoryImpl @Inject constructor(
         }
         return dao.getAccounts().map { it.toDomain() }
     }
+
+    override suspend fun cachedMailboxAddress(accountId: String): String? =
+        dao.getAccount(accountId)?.address
 
     override suspend fun search(
         accountId: String,
@@ -526,12 +541,17 @@ class EmailRepositoryImpl @Inject constructor(
     private suspend fun applyLocally(threadId: String, patch: EmailThreadPatch) {
         val copies = dao.getThreadCopies(threadId)
         if (copies.isEmpty()) return
+        val labelsRaw = patch.labelIds?.let { ids ->
+            val byId = dao.getLabels().associateBy { it.id }
+            ids.mapNotNull { byId[it] }.encodeLabelEntities()
+        }
         dao.upsertThreads(
             copies.map { row ->
                 row.copy(
                     starred = patch.starred ?: row.starred,
                     unread = patch.unread ?: row.unread,
                     folder = patch.folder?.wire ?: row.folder,
+                    labelsRaw = labelsRaw ?: row.labelsRaw,
                     dealId = patch.dealId?.value ?: row.dealId,
                     // Odpięcie od deala kasuje też etykietę — inaczej chip
                     // pokazywałby nazwisko klienta, z którym nic już nie łączy.
@@ -550,6 +570,7 @@ class EmailRepositoryImpl @Inject constructor(
         threadId = threadId,
         to = to,
         cc = cc,
+        bcc = bcc,
         subject = subject.ifBlank { "(bez tematu)" },
         bodyText = body,
         dealId = dealId,

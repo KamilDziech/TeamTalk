@@ -173,19 +173,31 @@ class EmailThreadViewModel @Inject constructor(
     fun startReply(replyAll: Boolean) {
         val detail = _uiState.value.detail ?: return
         val last = detail.messages.lastOrNull() ?: return
-        // Odpowiadamy nadawcy, a przy własnej wiadomości — jej adresatowi.
-        val to = if (last.outbound) last.toAddrs else listOf(last.fromAddr)
-        val cc = if (replyAll) (last.toAddrs + last.ccAddrs).filterNot { it in to } else emptyList()
-        _uiState.update {
-            it.copy(
-                composer = EmailViewModel.Composer(
-                    threadId = detail.thread.id,
-                    to = to.joinToString(", "),
-                    cc = cc.distinct().joinToString(", "),
-                    subject = replySubject(detail.thread.subject),
-                    title = if (replyAll) "Odpowiedz wszystkim" else "Odpowiedź",
-                ),
-            )
+        viewModelScope.launch {
+            // Własna skrzynka nigdy nie trafia do adresatów — inaczej „Odpowiedz
+            // wszystkim" na list do kontakt@ wysyłałoby kopię do kontakt@.
+            val own = buildSet {
+                repository.cachedMailboxAddress(detail.thread.accountId)?.let { add(it.lowercase()) }
+                if (last.outbound) add(last.fromAddr.lowercase())
+            }
+            fun List<String>.clean(skip: Collection<String>) =
+                map { it.trim() }.filter { it.isNotEmpty() && it.lowercase() !in own }
+                    .distinctBy { it.lowercase() }
+                    .filterNot { a -> skip.any { it.equals(a, ignoreCase = true) } }
+            // Odpowiadamy nadawcy, a przy własnej wiadomości — jej adresatowi.
+            val to = (if (last.outbound) last.toAddrs else listOf(last.fromAddr)).clean(emptyList())
+            val cc = if (replyAll) (last.toAddrs + last.ccAddrs).clean(to) else emptyList()
+            _uiState.update {
+                it.copy(
+                    composer = EmailViewModel.Composer(
+                        threadId = detail.thread.id,
+                        to = to.joinToString(", "),
+                        cc = cc.joinToString(", "),
+                        subject = replySubject(detail.thread.subject),
+                        title = if (replyAll) "Odpowiedz wszystkim" else "Odpowiedź",
+                    ),
+                )
+            }
         }
     }
 
@@ -238,6 +250,7 @@ class EmailThreadViewModel @Inject constructor(
                 threadId = composer.threadId,
                 to = to,
                 cc = composer.cc.splitAddresses(),
+                bcc = composer.bcc.splitAddresses(),
                 subject = composer.subject,
                 body = composer.body,
                 attachments = composer.attachments,

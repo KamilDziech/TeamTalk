@@ -14,18 +14,35 @@ package com.ekotak.teamtalk.domain.model
  * zapytanie z innym `scope` daje inną listę, a cache trzyma je osobno.
  */
 
-/** Folder wątku — te same sześć co w Gmailu i w panelu. */
-enum class EmailFolder(val wire: String, val label: String) {
+/**
+ * Folder wątku — te same co w Gmailu i w panelu.
+ *
+ * [STARRED] jest WIDOKIEM, nie folderem (ustalenie 2026-12-01, jak w Gmailu):
+ * gwiazdkowane wątki ze wszystkich folderów poza Spamem i Koszem. Wątek nigdy
+ * nie ma go jako swojego `folder` i nie da się do niego niczego przenieść.
+ */
+enum class EmailFolder(val wire: String, val label: String, val isView: Boolean = false) {
     INBOX("inbox", "Odebrane"),
+    STARRED("starred", "Oznaczone gwiazdką", isView = true),
     SENT("sent", "Wysłane"),
     DRAFTS("drafts", "Wersje robocze"),
     ARCHIVE("archive", "Archiwum"),
     SPAM("spam", "Spam"),
     TRASH("trash", "Kosz");
 
+    /** Czy wątek przeniesiony do [target] znika z listy tego widoku. */
+    fun leavesFor(target: EmailFolder): Boolean =
+        if (this == STARRED) target in STARRED_EXCLUDED else this != target
+
     companion object {
         fun fromWire(wire: String?): EmailFolder =
             entries.firstOrNull { it.wire == wire } ?: INBOX
+
+        /** Foldery, których wątków nie pokazuje widok „Oznaczone gwiazdką". */
+        val STARRED_EXCLUDED = setOf(SPAM, TRASH)
+
+        /** Cele „Przenieś do" — jak w menu Gmaila; bez Wysłanych i Roboczych. */
+        val MOVE_TARGETS = listOf(INBOX, ARCHIVE, SPAM, TRASH)
     }
 }
 
@@ -167,6 +184,8 @@ data class EmailDraft(
     val threadId: String? = null,
     val to: List<String> = emptyList(),
     val cc: List<String> = emptyList(),
+    /** UDW — ukryta kopia; pozostali adresaci jej nie widzą. */
+    val bcc: List<String> = emptyList(),
     val subject: String = "",
     val body: String = "",
     /** Pliki wybrane na telefonie — `content://` + nazwa do pokazania. */

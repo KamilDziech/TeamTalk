@@ -46,8 +46,53 @@ interface EmailDao {
         folder: String,
     ): Flow<List<EmailThreadEntity>>
 
+    /**
+     * Widok „Oznaczone gwiazdką" składany z cache: wątki z gwiazdką z każdego
+     * folderu poza Spamem i Koszem. Wiersze leżą pod swoim PRAWDZIWYM folderem,
+     * więc odznaczenie albo przeniesienie do kosza działa tu od razu, bez
+     * osobnej kopii, którą trzeba by pilnować.
+     */
+    @Query(
+        """
+        SELECT * FROM email_threads
+        WHERE accountId = :accountId AND scope = :scope AND starred = 1
+          AND folder NOT IN ('spam', 'trash')
+        ORDER BY lastAt DESC
+        """,
+    )
+    fun observeStarredThreads(accountId: String, scope: String): Flow<List<EmailThreadEntity>>
+
+    /**
+     * Gwiazdka zdjęta na innym urządzeniu: serwer nie zwraca już wątku w widoku
+     * „Oznaczone", a w cache dalej ma gwiazdkę. Zdejmujemy ją wszystkim, których
+     * nie ma w świeżej liście — poza lokalnymi i tymi z niewysłaną zmianą.
+     */
+    @Query(
+        """
+        UPDATE email_threads SET starred = 0
+        WHERE accountId = :accountId AND scope = :scope AND starred = 1
+          AND id NOT IN (:keep) AND id NOT LIKE 'local:%'
+          AND id NOT IN (SELECT targetId FROM email_mutations)
+        """,
+    )
+    suspend fun unstarOtherThan(accountId: String, scope: String, keep: List<String>)
+
+    @Transaction
+    suspend fun replaceStarredThreads(
+        accountId: String,
+        scope: String,
+        threads: List<EmailThreadEntity>,
+    ) {
+        // Pusta lista w `NOT IN ()` to błąd składni SQLite — wartownik nic nie łapie.
+        unstarOtherThan(accountId, scope, threads.map { it.id }.ifEmpty { listOf("") })
+        upsertThreads(threads)
+    }
+
     @Query("SELECT * FROM email_labels ORDER BY name ASC")
     fun observeLabels(): Flow<List<EmailLabelEntity>>
+
+    @Query("SELECT * FROM email_labels")
+    suspend fun getLabels(): List<EmailLabelEntity>
 
     /** Wątki z czymś w kolejce — po nich rysujemy znacznik „W kolejce". */
     @Query("SELECT DISTINCT targetId FROM email_mutations")

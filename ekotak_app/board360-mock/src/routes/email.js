@@ -264,17 +264,26 @@ router.get('/email/accounts', requireAuth, requirePermission('crm.view'), (req, 
   return res.json(list);
 });
 
+/** Widok wirtualny: gwiazdkowane watki ze wszystkich folderow poza Spamem i Koszem. */
+const inStarredView = (t) => t.starred && t.folder !== 'spam' && t.folder !== 'trash';
+
 router.get('/email/folders', requireAuth, requirePermission('crm.view'), (req, res) => {
   const filter = resolveFilter(req.user, req.query.accountId, req.query.scope);
   if (filter.error) return res.status(filter.error.code).json({ message: filter.error.message });
   const mine = threadsOf(req.user.organizationId).filter((t) => inFilter(t, filter));
-  return res.json(
-    FOLDERS.map((folder) => ({
-      folder,
-      total: mine.filter((t) => t.folder === folder).length,
-      unread: mine.filter((t) => t.folder === folder && t.unread).length,
-    })),
-  );
+  const counts = FOLDERS.map((folder) => ({
+    folder,
+    total: mine.filter((t) => t.folder === folder).length,
+    unread: mine.filter((t) => t.folder === folder && t.unread).length,
+  }));
+  // Widok 'Oznaczone gwiazdka' (jak w Gmailu i w API board360) — zaraz po Odebranych.
+  const starred = mine.filter(inStarredView);
+  counts.splice(1, 0, {
+    folder: 'starred',
+    total: starred.length,
+    unread: starred.filter((t) => t.unread).length,
+  });
+  return res.json(counts);
 });
 
 router.get('/email/labels', requireAuth, requirePermission('crm.view'), (req, res) =>
@@ -322,11 +331,12 @@ router.get('/email/threads', requireAuth, requirePermission('crm.view'), (req, r
 
   const filter = resolveFilter(req.user, req.query.accountId, req.query.scope);
   if (filter.error) return res.status(filter.error.code).json({ message: filter.error.message });
-  const folder = FOLDERS.includes(req.query.folder) ? req.query.folder : 'inbox';
+  const folder =
+    req.query.folder === 'starred' || FOLDERS.includes(req.query.folder) ? req.query.folder : 'inbox';
   const q = lower(req.query.q);
 
   const rows = threadsOf(orgId)
-    .filter((t) => t.folder === folder && inFilter(t, filter))
+    .filter((t) => (folder === 'starred' ? inStarredView(t) : t.folder === folder) && inFilter(t, filter))
     .filter((t) => {
       if (!q) return true;
       if (lower(t.subject).includes(q)) return true;

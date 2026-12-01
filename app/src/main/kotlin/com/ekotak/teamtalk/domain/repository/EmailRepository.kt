@@ -49,6 +49,9 @@ interface EmailRepository {
      */
     suspend fun mailboxes(): List<Mailbox>
 
+    /** Adres skrzynki z cache, bez sieci — np. żeby „Odpowiedz wszystkim" nie pisało do siebie. */
+    suspend fun cachedMailboxAddress(accountId: String): String?
+
     /** Wyszukiwanie w skrzynce — wyłącznie po sieci, bez zapisu do cache. */
     suspend fun search(
         accountId: String,

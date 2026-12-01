@@ -257,6 +257,8 @@ fun EmailThreadScreen(
             sending = composer.sending,
             onToChange = { value -> viewModel.updateComposer { it.copy(to = value) } },
             onCcChange = { value -> viewModel.updateComposer { it.copy(cc = value) } },
+            bcc = composer.bcc,
+            onBccChange = { value -> viewModel.updateComposer { it.copy(bcc = value) } },
             onSubjectChange = { value -> viewModel.updateComposer { it.copy(subject = value) } },
             onBodyChange = { value -> viewModel.updateComposer { it.copy(body = value) } },
             onAddAttachment = viewModel::addAttachment,

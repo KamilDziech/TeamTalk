@@ -81,6 +81,7 @@ fun formatFileSize(bytes: Long): String = when {
 /** Ikona folderu w szufladzie — te same znaki co w sidebarze panelu. */
 fun folderIcon(folder: EmailFolder): String = when (folder) {
     EmailFolder.INBOX -> "📥"
+    EmailFolder.STARRED -> "★"
     EmailFolder.SENT -> "➤"
     EmailFolder.DRAFTS -> "📝"
     EmailFolder.ARCHIVE -> "🗄"

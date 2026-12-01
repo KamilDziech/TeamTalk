@@ -49,6 +49,9 @@ class EmailViewModel @Inject constructor(
         val threadId: String? = null,
         val to: String = "",
         val cc: String = "",
+        /** UDW — schowane jak w Gmailu, dopóki ktoś nie dotknie „UDW". */
+        val bcc: String = "",
+        val showBcc: Boolean = false,
         val subject: String = "",
         val body: String = "",
         val attachments: List<EmailDraftAttachment> = emptyList(),
@@ -75,7 +78,15 @@ class EmailViewModel @Inject constructor(
         val searchResults: List<EmailThread>? = null,
         val composer: Composer? = null,
         val syncedAt: Long? = null,
+        /** Zaznaczone wątki — niepuste = tryb zaznaczania (pasek akcji zamiast nagłówka). */
+        val selected: Set<String> = emptySet(),
     ) {
+        val selectionMode: Boolean get() = selected.isNotEmpty()
+
+        /** Zaznaczone wiersze z bieżącej listy (po odświeżeniu część mogła zniknąć). */
+        val selectedThreads: List<EmailThread>
+            get() = visibleThreads.filter { it.id in selected }
+
         val mailbox: Mailbox? get() = mailboxes.firstOrNull { it.id == accountId }
 
         /** Wiersze do narysowania: wyniki szukania mają pierwszeństwo. */
@@ -163,6 +174,7 @@ class EmailViewModel @Inject constructor(
                 threads = emptyList(),
                 query = "",
                 searchResults = null,
+                selected = emptySet(),
                 isLoading = true,
             )
         }
@@ -179,6 +191,7 @@ class EmailViewModel @Inject constructor(
                 threads = emptyList(),
                 query = "",
                 searchResults = null,
+                selected = emptySet(),
                 isLoading = true,
             )
         }
@@ -194,6 +207,7 @@ class EmailViewModel @Inject constructor(
                 threads = emptyList(),
                 query = "",
                 searchResults = null,
+                selected = emptySet(),
                 isLoading = true,
             )
         }
@@ -270,6 +284,74 @@ class EmailViewModel @Inject constructor(
         }
     }
 
+    // ── Zaznaczanie i akcje masowe (jak Gmail na Androidzie) ───────────────────
+    // Tryb włącza dotknięcie kółka z inicjałami albo przytrzymanie wiersza.
+    // Każda akcja idzie po jednym wątku przez ten sam `patchThread`/`deleteThread`
+    // co pojedyncza — więc bez zasięgu trafia do tej samej kolejki offline.
+
+    fun toggleSelect(threadId: String) = _uiState.update {
+        it.copy(selected = if (threadId in it.selected) it.selected - threadId else it.selected + threadId)
+    }
+
+    fun selectAll() = _uiState.update { state ->
+        state.copy(selected = state.visibleThreads.map { it.id }.toSet())
+    }
+
+    fun clearSelection() = _uiState.update { it.copy(selected = emptySet()) }
+
+    private fun bulk(done: String, action: suspend (EmailThread) -> Unit) {
+        val targets = _uiState.value.selectedThreads
+        if (targets.isEmpty()) return
+        clearSelection()
+        viewModelScope.launch {
+            var failed = 0
+            targets.forEach { thread -> runCatching { action(thread) }.onFailure { failed++ } }
+            if (failed == 0) {
+                flash(done)
+            } else {
+                _uiState.update {
+                    it.copy(error = "Nie udało się dla $failed z ${targets.size} wątków.")
+                }
+            }
+        }
+    }
+
+    fun bulkMove(target: EmailFolder) =
+        bulk("Przeniesiono ${countLabel(_uiState.value.selected.size)} do: ${target.label}.") {
+            repository.patchThread(it.id, EmailThreadPatch(folder = target))
+        }
+
+    fun bulkTrash() {
+        val n = _uiState.value.selected.size
+        val permanent = _uiState.value.selectedThreads.any { it.folder == EmailFolder.TRASH }
+        bulk(if (permanent) "Usunięto trwale ${countLabel(n)}." else "Przeniesiono ${countLabel(n)} do kosza.") {
+            repository.deleteThread(it.id)
+        }
+    }
+
+    fun bulkRead(unread: Boolean) =
+        bulk(if (unread) "Oznaczono jako nieprzeczytane." else "Oznaczono jako przeczytane.") {
+            repository.patchThread(it.id, EmailThreadPatch(unread = unread))
+        }
+
+    /** Gwiazdka jak w Gmailu: gdy mają ją wszystkie zaznaczone — zdejmij, inaczej nadaj. */
+    fun bulkStar() {
+        val starred = !_uiState.value.selectedThreads.all { it.starred }
+        bulk(if (starred) "Oznaczono gwiazdką." else "Usunięto gwiazdkę.") {
+            repository.patchThread(it.id, EmailThreadPatch(starred = starred))
+        }
+    }
+
+    /** Etykieta: gdy mają ją wszystkie zaznaczone — zdejmij, inaczej dołóż. */
+    fun bulkLabel(label: EmailLabel) {
+        val remove = _uiState.value.selectedThreads.all { t -> t.labels.any { it.id == label.id } }
+        bulk(if (remove) "Zdjęto etykietę „${label.name}”." else "Nadano etykietę „${label.name}”.") { thread ->
+            val ids = thread.labels.map { it.id }
+            val next = if (remove) ids - label.id else (ids + label.id).distinct()
+            repository.patchThread(thread.id, EmailThreadPatch(labelIds = next))
+        }
+    }
+
     fun linkDeal(threadId: String, dealId: String?) =
         patch(threadId, EmailThreadPatch(dealId = Edit(dealId)))
 
@@ -343,6 +425,7 @@ class EmailViewModel @Inject constructor(
                 threadId = composer.threadId,
                 to = to,
                 cc = composer.cc.splitAddresses(),
+                bcc = composer.bcc.splitAddresses(),
                 subject = composer.subject,
                 body = composer.body,
                 attachments = composer.attachments,
@@ -370,6 +453,13 @@ class EmailViewModel @Inject constructor(
     fun consumeMessage() = _uiState.update { it.copy(message = null, error = null) }
 
     private fun flash(text: String) = _uiState.update { it.copy(message = text) }
+}
+
+/** „1 wątek", „3 wątki", „5 wątków", „22 wątki" — polska odmiana liczebnika. */
+internal fun countLabel(n: Int): String = when {
+    n == 1 -> "1 wątek"
+    n % 10 in 2..4 && n % 100 !in 12..14 -> "$n wątki"
+    else -> "$n wątków"
 }
 
 /** „a@x.pl, b@y.pl; c@z.pl" → trzy adresy. Ludzie piszą i przecinkiem, i średnikiem. */

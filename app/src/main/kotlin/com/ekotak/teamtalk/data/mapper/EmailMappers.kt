@@ -207,3 +207,10 @@ private fun String.stripHtml(): String =
         .replace(Regex("[ \\t]{2,}"), " ")
         .replace(Regex("\\n{3,}"), "\n\n")
         .trim()
+
+/**
+ * Etykiety wątku w formacie kolumny `labelsRaw` — dla zmiany zrobionej na
+ * telefonie (np. etykieta nadana kilku wątkom naraz), zanim odpowie serwer.
+ */
+fun List<EmailLabelEntity>.encodeLabelEntities(): String =
+    joinToString(";") { "${it.id}|${it.name}|${it.color}" }
