@@ -30,7 +30,7 @@ class LeakTestViewModel @Inject constructor(
     fun hasPermissions() = meter.hasPermissions()
     fun connect() = meter.connect()
     fun disconnect() = meter.disconnect()
-    fun start() = recorder.start(installationId)
+    fun start(target: String? = null, startPhotoId: String? = null) = recorder.start(installationId, target, startPhotoId)
     fun cancel() = recorder.cancel()
     fun reset() = recorder.reset()
 }

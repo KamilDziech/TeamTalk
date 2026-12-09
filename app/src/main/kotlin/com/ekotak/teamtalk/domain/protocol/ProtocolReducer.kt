@@ -1,6 +1,9 @@
 package com.ekotak.teamtalk.domain.protocol
 
+import com.ekotak.teamtalk.data.remote.dto.SpAttemptFileDto
+import com.ekotak.teamtalk.data.remote.dto.SpAttemptNoteDto
 import com.ekotak.teamtalk.data.remote.dto.SpComplianceDto
+import com.ekotak.teamtalk.data.remote.dto.SpMeasureAttemptDto
 import com.ekotak.teamtalk.data.remote.dto.SpEventDto
 import com.ekotak.teamtalk.data.remote.dto.SpEvidenceDto
 import com.ekotak.teamtalk.data.remote.dto.SpFittingDto
@@ -20,6 +23,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -222,7 +226,33 @@ object ProtocolReducer {
                 evidence = st.evidence.map { ev -> if (ev.fileId == str(p, "fileId")) ev.copy(replaced = true) else ev },
             )
             "item.answer" -> st = st.copy(answer = p["value"]?.jsonPrimitive?.contentOrNull)
-            "item.measure" -> st = st.copy(measureResult = p)
+            "item.measure" -> {
+                fun n(k: String) = p[k]?.jsonPrimitive?.doubleOrNull
+                val files = (p["files"] as? JsonArray).orEmpty().mapNotNull { f ->
+                    val o = f as? JsonObject ?: return@mapNotNull null
+                    val id = o["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    SpAttemptFileDto(id, o["role"]?.jsonPrimitive?.contentOrNull ?: "photo")
+                }
+                val attempt = SpMeasureAttemptDto(
+                    id = str(p, "attemptId").ifBlank { e.clientId },
+                    passed = p["passed"]?.jsonPrimitive?.booleanOrNull == true,
+                    cancelled = p["cancelled"]?.jsonPrimitive?.booleanOrNull == true,
+                    startBar = n("startBar"), endBar = n("endBar"), dropBar = n("dropBar"),
+                    tempStartC = n("tempStartC"), tempEndC = n("tempEndC"), durationMin = n("durationMin"),
+                    reasons = str(p, "reasons"), source = str(p, "source"),
+                    files = files, by = me, at = e.occurredAt,
+                )
+                st = st.copy(measureResult = p, measureAttempts = st.measureAttempts + attempt)
+            }
+            "item.measure_note" -> {
+                val id = str(p, "attemptId")
+                val fileId = p["fileId"]?.jsonPrimitive?.contentOrNull
+                if (str(p, "text").isNotBlank() || fileId != null) {
+                    st = st.copy(measureAttempts = st.measureAttempts.map { a ->
+                        if (a.id == id) a.copy(notes = a.notes + SpAttemptNoteDto(str(p, "text"), fileId, me, e.occurredAt)) else a
+                    })
+                }
+            }
             "item.compliance" -> {
                 val ok = p["ok"]?.jsonPrimitive?.booleanOrNull == true
                 st = st.copy(

@@ -35,6 +35,8 @@ object LeakTest {
         /** Milisekundy od startu próby. */
         val atMs: Long,
         val bar: Double,
+        /** Temperatura z czujnika UT336P (°C); null — czujnik niepodłączony albo odczyt nieważny. */
+        val tempC: Double? = null,
     )
 
     data class Jump(val atMs: Long, val deltaBar: Double)

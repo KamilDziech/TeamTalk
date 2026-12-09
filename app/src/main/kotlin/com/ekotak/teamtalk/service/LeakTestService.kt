@@ -43,6 +43,7 @@ class LeakTestService : Service() {
 
     @Inject lateinit var recorder: LeakTestRecorder
     @Inject lateinit var meter: Ut336pClient
+    @Inject lateinit var leakSaver: com.ekotak.teamtalk.data.protocol.ProtocolLeakSaver
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var wakeLock: PowerManager.WakeLock? = null
@@ -95,6 +96,8 @@ class LeakTestService : Service() {
 
     private fun finish() {
         val s = recorder.state.value
+        // Nieudana/przerwana próba protokołu etapowego zapisuje się sama — także przy zgaszonym ekranie.
+        if (s.phase == LeakTestRecorder.Phase.DONE) leakSaver.saveFailedAsync(s)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (!s.cancelled && s.verdict != null) notifySafe(buildResult(s), RESULT_NOTIFICATION_ID)
         stopSelf()

@@ -41,8 +41,16 @@ class LeakTestRecorder @Inject constructor(
         val samples: List<LeakTest.Sample> = emptyList(),
         val verdict: LeakTest.Verdict? = null,
         val meterAddress: String? = null,
-        /** Próba przerwana ręcznie — do protokołu się nie nadaje. */
+        /** Próba przerwana ręcznie — zapisuje się jako niezaliczona (protokół etapowy). */
         val cancelled: Boolean = false,
+        /** Id próby w historii punktu (`attemptId` w `item.measure`). */
+        val attemptId: String = "",
+        /** Punkt protokołu etapowego; null — stary protokół montażu. */
+        val target: String? = null,
+        /** Zdjęcie manometru zrobione przed startem (id pliku w kolejce protokołu). */
+        val startPhotoId: String? = null,
+        /** Nieudana/przerwana próba już trafiła do historii punktu. */
+        val saved: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -52,7 +60,7 @@ class LeakTestRecorder @Inject constructor(
     private var collectJob: Job? = null
     private var tickJob: Job? = null
 
-    fun start(installationId: String) {
+    fun start(installationId: String, target: String? = null, startPhotoId: String? = null) {
         if (_state.value.phase == Phase.RUNNING) return
         val now = System.currentTimeMillis()
         _state.value = State(
@@ -60,13 +68,16 @@ class LeakTestRecorder @Inject constructor(
             installationId = installationId,
             startedAt = now,
             meterAddress = meter.state.value.address,
+            attemptId = java.util.UUID.randomUUID().toString(),
+            target = target,
+            startPhotoId = startPhotoId,
         )
         // Pierwsza próbka od razu z bieżącego odczytu — start „na 5,02 bar” ma
         // się zgadzać z tym, co montażysta widział, klikając.
-        meter.state.value.reading?.let { addSample(it.bar) }
+        meter.state.value.reading?.let { addSample(it.bar, it.tempC) }
 
         collectJob = scope.launch {
-            meter.readings.collect { addSample(it.bar) }
+            meter.readings.collect { addSample(it.bar, it.tempC) }
         }
         tickJob = scope.launch {
             while (isActive) {
@@ -84,13 +95,18 @@ class LeakTestRecorder @Inject constructor(
         _state.update { it.copy(phase = Phase.DONE, cancelled = true) }
     }
 
+    /** Nieudana próba zapisana w historii punktu — drugi zapis jej nie zdubluje. */
+    fun markSaved(attemptId: String) {
+        _state.update { if (it.attemptId == attemptId) it.copy(saved = true) else it }
+    }
+
     /** Wynik trafił do protokołu (albo montażysta go odrzucił) — wracamy do zera. */
     fun reset() {
         if (_state.value.phase == Phase.RUNNING) return
         _state.value = State()
     }
 
-    private fun addSample(bar: Double) {
+    private fun addSample(bar: Double, tempC: Double?) {
         _state.update { s ->
             if (s.phase != Phase.RUNNING) return@update s
             val at = System.currentTimeMillis() - s.startedAt
@@ -98,7 +114,7 @@ class LeakTestRecorder @Inject constructor(
             // Miernik nadaje kilka razy na sekundę; do oceny i wykresu wystarczy
             // jedna próbka na [SAMPLE_MS] — 40 minut to wtedy ~2400 punktów.
             if (last != null && at - last.atMs < SAMPLE_MS) return@update s
-            s.copy(samples = s.samples + LeakTest.Sample(at, bar))
+            s.copy(samples = s.samples + LeakTest.Sample(at, bar, tempC))
         }
     }
 

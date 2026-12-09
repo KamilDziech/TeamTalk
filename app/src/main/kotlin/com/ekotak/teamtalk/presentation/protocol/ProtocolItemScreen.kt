@@ -85,20 +85,13 @@ fun ProtocolItemScreen(
         var replacing by remember { mutableStateOf<SpEvidenceDto?>(null) }
         var pendingReplace by remember { mutableStateOf<String?>(null) }
         var replacingText by remember { mutableStateOf<SpTextDto?>(null) }
-        // Próba szczelności: zdjęcie manometru (tylko aparat) → po 5 s sam start pomiaru.
-        var leakArmed by remember { mutableStateOf(false) }
-        var leakPhotoAt by remember { mutableStateOf<Long?>(null) }
         val capture = rememberProtocolCapture(
             vm, pair.title, point,
-            onCancel = { pendingReplace = null; leakArmed = false },
+            onCancel = { pendingReplace = null },
         ) { id, kind, source ->
             vm.evidence(target, id, kind, source)
             pendingReplace?.let { old -> vm.replace(target, old) }
             pendingReplace = null
-            if (leakArmed) {
-                leakArmed = false
-                leakPhotoAt = System.currentTimeMillis()
-            }
         }
         // Dowód TYLKO wskazanego rodzaju (user 2026-11-27): film tam, gdzie wymagany film, inaczej zdjęcie.
         val allowVideo = item.videoMin > 0
@@ -142,11 +135,7 @@ fun ProtocolItemScreen(
 
             if (item.compliance != null) ComplianceBox(item, vm, target)
             if (leak) {
-                LeakBox(
-                    item, vm, target,
-                    photoAt = leakPhotoAt,
-                    takePhoto = { leakArmed = true; capture.photo() },
-                )
+                ProtocolLeakBox(item, vm, target, pair.title, point, closed)
             }
             if (item.kind in setOf("number", "text", "choice")) AnswerBox(item, vm, target)
 
@@ -183,7 +172,7 @@ fun ProtocolItemScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             EvidenceThumb(vm, ev.fileId, ev.kind, 84.dp)
                             Text(vm.nameOf(ev.by), style = MaterialTheme.typography.labelSmall)
-                            if (!closed) TextButton(onClick = { replacing = ev }) { Text("Zastąp", style = MaterialTheme.typography.labelSmall) }
+                            if (!closed && !leak) TextButton(onClick = { replacing = ev }) { Text("Zastąp", style = MaterialTheme.typography.labelSmall) }
                         }
                     }
                 }
@@ -302,81 +291,6 @@ private fun ComplianceBox(item: SpItemDto, vm: ProtocolViewModel, target: String
     }
 }
 
-/** Próba szczelności: manometr UT336P (40 min, 4–6 bar, spadek ≤ 0,05 bar) albo wpis ręczny. */
-@Composable
-private fun LeakBox(
-    item: SpItemDto,
-    vm: ProtocolViewModel,
-    target: String,
-    photoAt: Long?,
-    takePhoto: () -> Unit,
-) {
-    val r = item.measureResult
-    if (r != null) {
-        val passed = r["passed"]?.jsonPrimitive?.booleanOrNull == true
-        Banner(
-            "Próba ${if (passed) "zaliczona" else "NIEZALICZONA"}: start ${r["startBar"]?.jsonPrimitive?.doubleOrNull ?: "—"} bar" +
-                " → ${r["endBar"]?.jsonPrimitive?.doubleOrNull ?: "—"} bar",
-            if (passed) EkotakGreen else Red600,
-        )
-    }
-    LeakTestCard(
-        // Najpierw połączenie, potem zdjęcie manometru (tylko aparat), 5 s po nim sam start.
-        startGate = { inRange, start -> LeakPhotoGate(inRange, photoAt, takePhoto, start) },
-        applyLabel = "Wpiszę wynik próby do punktu „${item.code}${if (item.instanceLabel.isNotBlank()) ", ${item.instanceLabel}" else ""}” i dołączę wykres jako zdjęcie.",
-        onApply = { test: LeakTestRecorder.State, png: ByteArray ->
-            val v = test.verdict
-            if (v != null) {
-                vm.leakTest(target, buildJsonObject {
-                    put("passed", v.passed)
-                    v.startBar?.let { put("startBar", Math.round(it * 100) / 100.0) }
-                    v.endBar?.let { put("endBar", Math.round(it * 100) / 100.0) }
-                    v.dropBar?.let { put("dropBar", Math.round(it * 1000) / 1000.0) }
-                    put("durationMin", (LeakTest.DURATION_MS / 60_000).toInt())
-                    put("source", "ut336p")
-                    put("reasons", v.reasons.joinToString("; "))
-                }, png)
-            }
-        },
-    )
-    var manual by remember { mutableStateOf(false) }
-    TextButton(onClick = { manual = !manual }) { Text(if (manual) "Ukryj wpis ręczny" else "Wpisz wynik ręcznie") }
-    if (manual) {
-        var start by remember { mutableStateOf("") }
-        var end by remember { mutableStateOf("") }
-        var ok by remember { mutableStateOf(false) }
-        Box3 {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(start, { start = it }, label = { Text("Start [bar]") }, modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(end, { end = it }, label = { Text("Po 40 min [bar]") }, modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = ok, onCheckedChange = { ok = it })
-                Text("Bez spadku i bez skoków — zaliczona")
-            }
-            if (item.evidence.none { !it.replaced && it.kind == "photo" }) {
-                OutlinedButton(onClick = takePhoto, modifier = Modifier.fillMaxWidth()) { Text("📷 Zdjęcie manometru (aparat)") }
-            }
-            Button(
-                onClick = {
-                    vm.leakTest(target, buildJsonObject {
-                        put("passed", ok)
-                        start.replace(',', '.').toDoubleOrNull()?.let { put("startBar", it) }
-                        end.replace(',', '.').toDoubleOrNull()?.let { put("endBar", it) }
-                        put("durationMin", 40)
-                        put("source", "manual")
-                    }, null)
-                    manual = false
-                },
-                enabled = start.isNotBlank() && end.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Zapisz wynik") }
-        }
-    }
-}
-
 /** Tabelka „Z umowy (podpisana dd.MM)" — jak w makiecie punktu zgodności. */
 @Composable
 private fun OfferTable(rows: List<SpOfferRowDto>, signedAt: String?, takenAt: String?) {
@@ -401,30 +315,6 @@ private fun OfferTable(rows: List<SpOfferRowDto>, signedAt: String?, takenAt: St
 }
 
 /** Zdjęcie manometru zamiast przycisku Start: po zdjęciu odliczanie 5 s i start 40 min. */
-@Composable
-private fun LeakPhotoGate(inRange: Boolean, photoAt: Long?, takePhoto: () -> Unit, start: () -> Unit) {
-    if (photoAt == null) {
-        Button(
-            onClick = takePhoto,
-            enabled = inRange,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ProtocolTeal, contentColor = Color.Black),
-        ) { Text("📷 Zdjęcie manometru — start po 5 s", fontWeight = FontWeight.Bold) }
-        return
-    }
-    var left by remember(photoAt) { mutableStateOf(5) }
-    LaunchedEffect(photoAt) {
-        while (true) {
-            val rest = 5_000 - (System.currentTimeMillis() - photoAt)
-            if (rest <= 0) break
-            left = ((rest + 999) / 1000).toInt()
-            delay(200)
-        }
-        start()
-    }
-    Text("Zdjęcie zapisane — próba rusza za $left s…", style = MaterialTheme.typography.titleSmall, color = ProtocolTeal)
-}
-
 @Composable
 private fun AnswerBox(item: SpItemDto, vm: ProtocolViewModel, target: String) {
     var value by remember(item.answer) { mutableStateOf(item.answer.orEmpty()) }

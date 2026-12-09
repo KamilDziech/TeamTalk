@@ -156,6 +156,33 @@ data class SpNoteDto(val reason: String = "", val comment: String = "", val by: 
 @Serializable
 data class SpNeedDto(val have: Int = 0, val total: Int = 0)
 
+/** Plik próby szczelności: `role` start / end / chart. */
+@Serializable
+data class SpAttemptFileDto(val fileId: String = "", val role: String = "photo")
+
+@Serializable
+data class SpAttemptNoteDto(val text: String = "", val fileId: String? = null, val by: String = "", val at: String = "")
+
+/** Jedna próba szczelności — każda, też nieudana i przerwana (2026-12-09). */
+@Serializable
+data class SpMeasureAttemptDto(
+    val id: String = "",
+    val passed: Boolean = false,
+    val cancelled: Boolean = false,
+    val startBar: Double? = null,
+    val endBar: Double? = null,
+    val dropBar: Double? = null,
+    val tempStartC: Double? = null,
+    val tempEndC: Double? = null,
+    val durationMin: Double? = null,
+    val reasons: String = "",
+    val source: String = "",
+    val files: List<SpAttemptFileDto> = emptyList(),
+    val notes: List<SpAttemptNoteDto> = emptyList(),
+    val by: String = "",
+    val at: String = "",
+)
+
 @Serializable
 data class SpHistoryDto(val kind: String = "", val by: String = "", val at: String = "", val note: String? = null)
 
@@ -189,6 +216,7 @@ data class SpItemDto(
     val texts: List<SpTextDto> = emptyList(),
     val answer: String? = null,
     val measureResult: JsonObject? = null,
+    val measureAttempts: List<SpMeasureAttemptDto> = emptyList(),
     val complianceResult: SpComplianceDto? = null,
     val decision: SpDecisionDto? = null,
     val na: SpNoteDto? = null,

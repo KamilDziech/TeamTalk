@@ -4,7 +4,10 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.ekotak.teamtalk.data.ble.LeakTestRecorder
 import com.ekotak.teamtalk.data.location.LocationProvider
+import com.ekotak.teamtalk.data.protocol.ManometerPhotoCheck
+import com.ekotak.teamtalk.data.protocol.ProtocolLeakSaver
 import com.ekotak.teamtalk.data.protocol.ProtocolMedia
 import com.ekotak.teamtalk.data.protocol.ProtocolRepository
 import com.ekotak.teamtalk.data.remote.dto.SpItemDto
@@ -35,6 +38,7 @@ class ProtocolViewModel @Inject constructor(
     private val repo: ProtocolRepository,
     private val media: ProtocolMedia,
     private val location: LocationProvider,
+    private val leakSaver: ProtocolLeakSaver,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -105,19 +109,42 @@ class ProtocolViewModel @Inject constructor(
     fun replace(target: String, fileId: String) =
         send("item.replace", target, buildJsonObject { put("fileId", fileId) })
 
+    // ── próba szczelności (decyzje 2026-12-09) ──────────────────────────────
+
     /**
-     * Wynik próby szczelności (manometr albo wpis ręczny). Wykres z manometru
-     * idzie jako zdjęcie przy punkcie — tak jak ustalono przy UT336P.
+     * Zdjęcie manometru (start albo koniec próby) — tylko aparat. Bez czerwieni
+     * UT336P w kadrze zdjęcie jest odrzucane i nic się nie zapisuje.
      */
-    fun leakTest(target: String, result: JsonObject, chartPng: ByteArray?) = viewModelScope.launch {
-        if (chartPng != null) {
-            val file = media.newCaptureFile("png")
-            file.writeBytes(chartPng)
-            val id = repo.addFile(installationId, "photo", "camera", file, null, "image/png", null, null)
-            repo.add(installationId, "item.evidence", target, filesPayload(id, "photo", "camera"))
+    fun leakPhoto(raw: File, pairTitle: String, point: String, onId: (String) -> Unit) = viewModelScope.launch {
+        _busy.value = true
+        val ok = runCatching { ManometerPhotoCheck.looksLikeUt336p(raw) }.getOrDefault(true)
+        if (!ok) {
+            raw.delete()
+            _busy.value = false
+            _message.value = "Na zdjęciu nie widać czerwonego manometru UT336P. Zrób zdjęcie jeszcze raz — " +
+                "z dalsza, tak żeby był widoczny manometr i opisana rura."
+            return@launch
         }
-        repo.add(installationId, "item.measure", target, result)
+        _busy.value = false
+        addPhoto(raw, "camera", pairTitle, point, onId)
     }
+
+    /** Zaliczona próba: zdjęcie na koniec ją zapisuje (dowody + wynik). */
+    fun leakPassed(test: LeakTestRecorder.State, endPhotoId: String, then: () -> Unit) = viewModelScope.launch {
+        leakSaver.savePassed(test, endPhotoId)
+        then()
+    }
+
+    /** Nieudana/przerwana — gdy usługa w tle jej nie zapisała (np. nie wystartowała). */
+    fun leakFailed(test: LeakTestRecorder.State) = leakSaver.saveFailedAsync(test)
+
+    /** Opis przyczyny nieudanej próby — tekst i/lub nagranie głosowe. */
+    fun leakNote(target: String, attemptId: String, text: String, voiceFileId: String?) =
+        send("item.measure_note", target, buildJsonObject {
+            put("attemptId", attemptId)
+            put("text", text.trim())
+            if (voiceFileId != null) put("fileId", voiceFileId)
+        })
 
     // ── dowody ──────────────────────────────────────────────────────────────
 

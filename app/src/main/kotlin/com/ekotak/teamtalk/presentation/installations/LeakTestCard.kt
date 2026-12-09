@@ -50,13 +50,18 @@ import kotlin.math.min
 @Composable
 fun LeakTestCard(
     /** Co dokładnie trafi do protokołu — jedno zdanie nad przyciskiem „Wpisz”. */
-    applyLabel: String,
-    onApply: (LeakTestRecorder.State, ByteArray) -> Unit,
+    applyLabel: String = "",
+    onApply: (LeakTestRecorder.State, ByteArray) -> Unit = { _, _ -> },
     /**
-     * Zamiast przycisku Start (protokół etapowy): np. zdjęcie manometru, po którym
-     * próba rusza sama. Dostaje „ciśnienie w zakresie" i funkcję startu.
+     * Zamiast przycisku Start (protokół etapowy): zdjęcie manometru, po którym
+     * próba rusza sama. Dostaje „gotowe do startu" (ciśnienie w zakresie i czujnik
+     * temperatury podłączony) i funkcję startu z id zdjęcia startowego.
      */
-    startGate: (@Composable (inRange: Boolean, start: () -> Unit) -> Unit)? = null,
+    startGate: (@Composable (ready: Boolean, start: (startPhotoId: String?) -> Unit) -> Unit)? = null,
+    /** Punkt protokołu etapowego, do którego należy próba (zapis nieudanych w tle). */
+    target: String? = null,
+    /** Zamiast panelu wyniku (protokół etapowy): zdjęcie na koniec / opis nieudanej. */
+    donePanel: (@Composable (test: LeakTestRecorder.State, reset: () -> Unit) -> Unit)? = null,
     viewModel: LeakTestViewModel = hiltViewModel(),
 ) {
     val meter by viewModel.meterState.collectAsState()
@@ -65,7 +70,13 @@ fun LeakTestCard(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { granted -> if (granted.values.all { it }) viewModel.connect() }
 
-    val mine = test.installationId == null || test.installationId == viewModel.installationId
+    // Ta sama instalacja i — w protokole etapowym — ten sam punkt (R1 ≠ R2).
+    val mine = (test.installationId == null || test.installationId == viewModel.installationId) &&
+        (target == null || test.target == null || test.target == target)
+    // Nieudana próba innego punktu jest już w jego historii — nie blokuje tego punktu.
+    val staleOther = !mine && test.phase == LeakTestRecorder.Phase.DONE && test.saved &&
+        (test.cancelled || test.verdict?.passed != true)
+    androidx.compose.runtime.LaunchedEffect(staleOther) { if (staleOther) viewModel.reset() }
 
     SectionCard {
         SectionTitle(
@@ -81,7 +92,7 @@ fun LeakTestCard(
 
         if (!mine) {
             Text(
-                text = "Telefon prowadzi właśnie próbę dla innego montażu. " +
+                text = "Telefon prowadzi właśnie próbę dla innego montażu albo innego punktu. " +
                     "Poczekaj na jej koniec albo przerwij ją tam.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -97,7 +108,7 @@ fun LeakTestCard(
                     else permissions.launch(Ut336pClient.requiredPermissions())
                 },
                 onDisconnect = viewModel::disconnect,
-                onStart = viewModel::start,
+                onStart = { photoId -> viewModel.start(target, photoId) },
                 startGate = startGate,
             )
 
@@ -127,11 +138,11 @@ fun LeakTestCard(
                 LeakChart(test)
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = viewModel::cancel, modifier = Modifier.fillMaxWidth()) {
-                    Text("Przerwij próbę")
+                    Text(if (target != null) "Przerwij próbę (zapisze się jako nieudana)" else "Przerwij próbę")
                 }
             }
 
-            LeakTestRecorder.Phase.DONE -> DonePanel(
+            LeakTestRecorder.Phase.DONE -> if (donePanel != null) donePanel(test, viewModel::reset) else DonePanel(
                 test = test,
                 applyLabel = applyLabel,
                 onApply = {
@@ -151,8 +162,8 @@ private fun IdlePanel(
     meter: Ut336pClient.State,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onStart: () -> Unit,
-    startGate: (@Composable (inRange: Boolean, start: () -> Unit) -> Unit)? = null,
+    onStart: (startPhotoId: String?) -> Unit,
+    startGate: (@Composable (ready: Boolean, start: (startPhotoId: String?) -> Unit) -> Unit)? = null,
 ) {
     when (meter.status) {
         Ut336pClient.Status.IDLE, Ut336pClient.Status.ERROR -> {
@@ -183,23 +194,27 @@ private fun IdlePanel(
             MeterLine(meter)
             val bar = meter.reading?.bar
             val inRange = bar != null && bar >= LeakTest.START_MIN_BAR && bar <= LeakTest.START_MAX_BAR
+            // Czujnik temperatury jest wymagany (user 2026-12-09) — wykres ma pokazać,
+            // czy spadek ciśnienia nie wynika ze stygnięcia powietrza.
+            val tempOk = meter.reading?.tempC != null
+            val ready = inRange && tempOk
             Text(
-                text = if (inRange) {
-                    "Ciśnienie w zakresie. Odczekaj, aż się ustabilizuje po nabijaniu, i kliknij Start."
-                } else {
-                    "Nabij instalację do ${LeakTest.fmt(LeakTest.START_MIN_BAR)}–" +
-                        "${LeakTest.fmt(LeakTest.START_MAX_BAR)} bar — wtedy odblokuje się Start."
+                text = when {
+                    !tempOk -> "Podłącz czujnik temperatury do UT336P — bez odczytu temperatury próby nie da się zacząć."
+                    inRange -> "Ciśnienie w zakresie. Odczekaj, aż się ustabilizuje po nabijaniu, i zacznij próbę."
+                    else -> "Nabij instalację do ${LeakTest.fmt(LeakTest.START_MIN_BAR)}–" +
+                        "${LeakTest.fmt(LeakTest.START_MAX_BAR)} bar — wtedy odblokuje się start."
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (!tempOk) Red600 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
             if (startGate != null) {
-                startGate(inRange, onStart)
+                startGate(ready, onStart)
                 TextButton(onClick = onDisconnect) { Text("Rozłącz") }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = onStart, enabled = inRange, modifier = Modifier.weight(1f)) {
+                    Button(onClick = { onStart(null) }, enabled = ready, modifier = Modifier.weight(1f)) {
                         Text("Start próby (40 min)")
                     }
                     TextButton(onClick = onDisconnect) { Text("Rozłącz") }
@@ -311,9 +326,9 @@ private fun MeterLine(meter: Ut336pClient.State) {
     )
 }
 
-/** Przebieg na ekranie — ta sama skala co w PNG do protokołu. */
+/** Przebieg na ekranie — ta sama skala co w PNG do protokołu; pomarańczowa linia = temperatura. */
 @Composable
-private fun LeakChart(test: LeakTestRecorder.State) {
+fun LeakChart(test: LeakTestRecorder.State) {
     val samples = test.samples
     val start = test.verdict?.startBar
     val scale = LeakChartScale.of(samples, start)
@@ -341,7 +356,25 @@ private fun LeakChart(test: LeakTestRecorder.State) {
             }
             drawPath(path, line, style = Stroke(width = 3f))
         }
+        val temps = samples.filter { it.tempC != null }
+        if (temps.size > 1) {
+            val lo = temps.minOf { it.tempC!! }
+            val hi = temps.maxOf { it.tempC!! }
+            val mid = (lo + hi) / 2
+            val half = maxOf(1.0, (hi - lo) / 2 * 1.3)
+            fun ty(t: Double) = size.height - size.height * ((t - (mid - half)) / (2 * half)).toFloat()
+            val tp = Path()
+            temps.forEachIndexed { i, s ->
+                if (i == 0) tp.moveTo(x(s.atMs), ty(s.tempC!!)) else tp.lineTo(x(s.atMs), ty(s.tempC!!))
+            }
+            drawPath(tp, TempOrange, style = Stroke(width = 2f))
+        }
     }
 }
+
+internal val TempOrange = androidx.compose.ui.graphics.Color(0xFFE67814)
+
+/** „18,5 °C" — temperatura z próbki; „—" bez czujnika. */
+fun tempLabel(t: Double?): String = t?.let { "%.1f °C".format(it).replace('.', ',') } ?: "— °C"
 
 private fun signed(v: Double): String = (if (v >= 0) "+" else "−") + LeakTest.fmt(kotlin.math.abs(v))
