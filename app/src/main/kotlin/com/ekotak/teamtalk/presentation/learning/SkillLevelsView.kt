@@ -1,4 +1,4 @@
-package com.ekotak.teamtalk.presentation.training
+package com.ekotak.teamtalk.presentation.learning
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,14 +42,15 @@ import com.ekotak.teamtalk.presentation.theme.Red600
  * Czerwień znaczy „wymagane, a nie ma" — dokładnie jak w panelu, żeby dwa
  * widoki tej samej matrycy nie uczyły dwóch różnych alfabetów.
  */
-fun skillLevelItems(scope: LazyListScope, state: TrainingViewModel.UiState) {
+fun skillLevelItems(scope: LazyListScope, levels: List<MySkillEntry>) {
+    val gapCount = levels.count { it.missing.isNotEmpty() }
     scope.item {
         Text(
-            if (state.levels.isEmpty()) {
+            if (levels.isEmpty()) {
                 "Nikt nie ustawił Ci jeszcze wymogów ani nie ocenił poziomów. Pojawią się " +
                     "tutaj, gdy zespół uzupełni je w module Zespół → „Umiejętności”."
-            } else if (state.gapCount > 0) {
-                "${state.gapCount} ${domainWord(state.gapCount)} do nadgonienia · " +
+            } else if (gapCount > 0) {
+                "${gapCount} ${domainWord(gapCount)} do nadgonienia · " +
                     "matrycę prowadzi zarząd w module Zespół"
             } else {
                 "Wszystko dowiezione · matrycę prowadzi zarząd w module Zespół"
@@ -59,11 +60,11 @@ fun skillLevelItems(scope: LazyListScope, state: TrainingViewModel.UiState) {
         )
     }
 
-    scope.items(state.levels, key = { it.domain.id }) { entry ->
+    scope.items(levels, key = { it.domain.id }) { entry ->
         DomainCard(entry)
     }
 
-    if (state.levels.isNotEmpty()) {
+    if (levels.isNotEmpty()) {
         scope.item { Legend() }
     }
 }

@@ -80,8 +80,7 @@ import com.ekotak.teamtalk.presentation.chat.ChatListScreen
 import com.ekotak.teamtalk.presentation.chat.ChatThreadScreen
 import com.ekotak.teamtalk.presentation.task.TaskDetailScreen
 import com.ekotak.teamtalk.presentation.task.TaskListScreen
-import com.ekotak.teamtalk.presentation.training.LessonScreen
-import com.ekotak.teamtalk.presentation.training.TrainingScreen
+import com.ekotak.teamtalk.presentation.learning.LearningScreen
 import com.ekotak.teamtalk.presentation.voicereport.VoiceReportScreen
 
 /** Klucz komunikatu wracającego do kartoteki z ekranów potomnych. */
@@ -439,19 +438,9 @@ private fun MainScreen(
                 ProjectDetailScreen(onNavigateBack = { navController.popBackStack() })
             }
 
-            // ── Szkolenia (kafelek pulpitu = zakładka HR → Szkolenia) ──────────
+            // ── Nauka (codzienna paczka pytań) ─────────────────────────────────
             composable("training") {
-                TrainingScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onOpenLesson = { lessonId -> navController.navigate("training/$lessonId") },
-                )
-            }
-
-            composable(
-                route = "training/{lessonId}",
-                arguments = listOf(navArgument("lessonId") { type = NavType.StringType }),
-            ) {
-                LessonScreen(onNavigateBack = { navController.popBackStack() })
+                LearningScreen(onNavigateBack = { navController.popBackStack() })
             }
 
             composable(
@@ -725,7 +714,10 @@ private fun MainScreen(
 
             // ── Odprawa (skrzynka komunikatów firmowych) ──────────────────────
             composable("briefing") {
-                BriefingScreen(onNavigateBack = { navController.popBackStack() })
+                BriefingScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenLearning = { navController.navigate("training") },
+                )
             }
 
             // ── Urlop (kafelek pulpitu = zakładka HR → Urlop) ─────────────────

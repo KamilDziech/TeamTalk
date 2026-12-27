@@ -25,6 +25,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +58,7 @@ import com.ekotak.teamtalk.presentation.theme.SyncBlue
 @Composable
 fun BriefingScreen(
     onNavigateBack: () -> Unit,
+    onOpenLearning: () -> Unit,
     viewModel: BriefingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -113,6 +115,7 @@ fun BriefingScreen(
                                 item = item,
                                 acking = state.acking == item.id,
                                 onAck = { viewModel.ack(item.id) },
+                                onOpen = onOpenLearning.takeIf { item.link == "/app/learning" },
                             )
                         }
                     }
@@ -127,7 +130,7 @@ private fun sorted(items: List<BriefingItem>): List<BriefingItem> =
     items.sortedWith(compareByDescending<BriefingItem> { it.pending }.thenByDescending { it.publishedAt })
 
 @Composable
-private fun BriefingCard(item: BriefingItem, acking: Boolean, onAck: () -> Unit) {
+private fun BriefingCard(item: BriefingItem, acking: Boolean, onAck: () -> Unit, onOpen: (() -> Unit)?) {
     val stripe = when {
         item.pending && item.urgent -> Red600
         item.pending -> Orange600
@@ -152,6 +155,7 @@ private fun BriefingCard(item: BriefingItem, acking: Boolean, onAck: () -> Unit)
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                onOpen?.let { TextButton(onClick = it) { Text("Otwórz Naukę") } }
                 when {
                     item.pending -> Button(onClick = onAck, enabled = !acking) {
                         Text(if (acking) "Potwierdzam…" else "Odhacz odbiór")

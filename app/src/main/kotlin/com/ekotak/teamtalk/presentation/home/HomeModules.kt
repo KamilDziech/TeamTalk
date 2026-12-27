@@ -294,16 +294,12 @@ val HOME_MODULES: List<HomeModule> = listOf(
             "M9.4 20.4a2.6 2.6 0 0 1 5.2 0",
         ),
     ),
-    // Kafelek spoza rejestru board360: w panelu szkolenia są ZAKŁADKĄ modułu HR
-    // Drugi kafelek z modułu HR: w panelu szkolenia są ZAKŁADKĄ HR
-    // (/app/hr → „Szkolenia"), a HR jako całość był z pulpitu mobilnego
-    // wypchnięty jako biurkowy. Same szkolenia biurkowe nie są — montażysta
-    // ogląda film w busie, nie przy biurku (ustalenie 2026-09-06). Kolor bierzemy
-    // z kafelka HR w Pomocy panelu (#5EEAD4), żeby to był ten sam moduł.
+    // Nauka (e-learning v3): codzienna paczka pytań i „Moje poziomy". Klucz
+    // „training" zostaje, bo pod nim telefony pamiętają kolejność kafelków.
     HomeModule(
         key = "training",
-        label = "Szkolenia",
-        desc = "Twoje szkolenia, testy i poziomy",
+        label = "Nauka",
+        desc = "Codzienna paczka pytań, powtórki i poziomy",
         color = Color(0xFF5EEAD4),
         icon = moduleIcon(
             "M12 4.2 2.8 8.4 12 12.6l9.2-4.2z",

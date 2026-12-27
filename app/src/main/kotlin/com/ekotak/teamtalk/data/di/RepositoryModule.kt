@@ -95,9 +95,6 @@ abstract class RepositoryModule {
     ): OfferPricingRepository
 
     @Binds @Singleton
-    abstract fun bindTrainingRepository(impl: TrainingRepositoryImpl): TrainingRepository
-
-    @Binds @Singleton
     abstract fun bindLeaveRepository(impl: LeaveRepositoryImpl): LeaveRepository
 
     @Binds @Singleton
