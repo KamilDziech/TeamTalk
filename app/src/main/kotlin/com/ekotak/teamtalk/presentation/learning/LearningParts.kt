@@ -147,10 +147,10 @@ private fun LoadedPhoto(key: String, load: suspend (String) -> File?, content: @
     }
 }
 
-/** Zdjęcie na całą kartę odpowiedzi. */
+/** Zdjęcie na całą planszę; dotknięcie otwiera je na pełnym ekranie. */
 @Composable
 fun CardPhoto(key: String, description: String, load: suspend (String) -> File?) = LoadedPhoto(key, load) {
-    Image(it, contentDescription = description, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+    ZoomPhoto(it, "$description, dotknij, aby powiększyć", Modifier.fillMaxSize())
 }
 
 /** Zdjęcie przy odpowiedzi do wyboru: dotknięcie zaznacza odpowiedź, więc bez powiększania. */
@@ -201,13 +201,22 @@ fun OptionTexts(question: LearningQuestion, ids: List<String>, load: suspend (St
 
 /** Zdjęcie do pytania; dotknięcie otwiera je na pełnym ekranie. */
 @Composable
-fun QuestionPhoto(key: String, load: suspend (String) -> File?) = LoadedPhoto(key, load) { bitmap ->
+fun QuestionPhoto(key: String, load: suspend (String) -> File?) = LoadedPhoto(key, load) {
+    ZoomPhoto(
+        it,
+        "Zdjęcie do pytania, dotknij, aby powiększyć",
+        Modifier.heightIn(max = 300.dp).clip(RoundedCornerShape(10.dp)),
+    )
+}
+
+@Composable
+private fun ZoomPhoto(bitmap: ImageBitmap, description: String, modifier: Modifier) {
     var zoom by remember { mutableStateOf(false) }
     Image(
         bitmap,
-        contentDescription = "Zdjęcie do pytania, dotknij, aby powiększyć",
+        contentDescription = description,
         contentScale = ContentScale.Fit,
-        modifier = Modifier.heightIn(max = 300.dp).clip(RoundedCornerShape(10.dp)).clickable { zoom = true },
+        modifier = modifier.clickable { zoom = true },
     )
     if (zoom) {
         Dialog(onDismissRequest = { zoom = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {

@@ -161,22 +161,20 @@ interface LearningQuestion : LearningPicture {
     val options: List<LearningOptionDto>
 }
 
-/** Pytanie w nauce; wariantów odpowiedzi tu nie ma, odpowiedź pada w wyjaśnieniu. */
+/** Pytanie w nauce; wariantów odpowiedzi tu nie ma, odpowiedź pada na planszach. */
 @Serializable
 data class LearningStudyEntryDto(
     val itemId: String = "",
     val nodeId: String = "",
     val nodeName: String = "",
-    override val photo: String? = null,
-    override val photoMark: Boolean = false,
     val prompt: String = "",
     val changeNote: String? = null,
     val read: Boolean = false,
     /** Przypomnienie na dziś. */
     val due: Boolean = false,
-    /** Plansze wyjaśnienia, zawsze co najmniej jedna. */
+    /** Wyjaśnienie, zdjęcie do pytania, a na końcu zawsze odpowiedź wzorcowa. */
     val cards: List<LearningCardDto> = emptyList(),
-) : LearningPicture
+)
 
 /** Cała nauka jedną taśmą: przeczytane, a za nimi nieprzeczytane. */
 @Serializable

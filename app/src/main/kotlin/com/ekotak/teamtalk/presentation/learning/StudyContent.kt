@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 /** Tyle ruchu palca w górę na zablokowanym pytaniu pokazuje podpowiedź. */
 private val PULL = 40.dp
 
-/** Nauka: pytanie, w bok plansze odpowiedzi, w górę następne pytanie. */
+/** Nauka: pytanie, w bok wyjaśnienie, zdjęcie i odpowiedź wzorcowa, w górę następne pytanie. */
 @Composable
 fun StudyContent(
     study: LearningViewModel.StudyUi,
@@ -188,7 +188,6 @@ private fun StudyTop(title: String, counter: String?, onClose: () -> Unit) = Row
 private fun slidesOf(e: LearningStudyEntryDto, viewModel: LearningViewModel): List<ReelSlide> {
     val question = ReelSlide("question") {
         CenterSlide {
-            QuestionPicture(e, viewModel::photo)
             Text(e.prompt, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             e.changeNote?.let { Note("Co się zmieniło: $it") }
         }

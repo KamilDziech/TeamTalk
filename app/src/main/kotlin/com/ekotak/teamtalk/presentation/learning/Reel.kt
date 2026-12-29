@@ -146,7 +146,7 @@ private fun CardSlide(card: LearningCardDto, active: Boolean, viewModel: Learnin
                 if (reel != null) {
                     if (active) ReelVideo(reel.id, viewModel::streamHeaders)
                 } else if (photo != null) {
-                    CardPhoto(photo, card.text.ifEmpty { "Grafika z odpowiedzią" }, viewModel::photo)
+                    CardPhoto(photo, card.text.ifEmpty { "Zdjęcie do pytania" }, viewModel::photo)
                 }
             }
             if (card.text.isNotEmpty()) {
