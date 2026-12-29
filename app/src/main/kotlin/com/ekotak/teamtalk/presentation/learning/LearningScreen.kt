@@ -196,7 +196,7 @@ private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, on
         ModuleCard(
             LearningView.STUDY,
             Icons.AutoMirrored.Outlined.MenuBook,
-            "Pytania z wyjaśnieniem.",
+            "Pytania z odpowiedziami.",
             when {
                 due > 0 -> "$due ${plural(due, "przypomnienie", "przypomnienia", "przypomnień")} na dziś"
                 left > 0 -> "${questions(left)} do przeczytania" +

@@ -123,6 +123,8 @@ data class LearningCardDto(
     val text: String = "",
     val photo: String? = null,
     val reel: LearningReelDto? = null,
+    /** Odpowiedź wzorcowa, w Nauce zawsze ostatnia. */
+    val model: Boolean = false,
 )
 
 @Serializable

@@ -1,15 +1,18 @@
 package com.ekotak.teamtalk.presentation.learning
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -96,7 +99,7 @@ fun Reel(
     }
 }
 
-/** Karta technologa: film, zdjęcie z podpisem albo tekst. */
+/** Plansza odpowiedzi: film albo grafika, także z tekstem pod spodem, sam tekst albo odpowiedź wzorcowa. */
 fun cardSlide(card: LearningCardDto, viewModel: LearningViewModel, open: String? = null) =
     ReelSlide(card.id, open) { active -> CardSlide(card, active, viewModel) }
 
@@ -127,21 +130,58 @@ fun CenterSlide(content: @Composable ColumnScope.() -> Unit) = Column(
 private fun CardSlide(card: LearningCardDto, active: Boolean, viewModel: LearningViewModel) {
     val reel = card.reel
     val photo = card.photo
+    if (card.model) {
+        CenterSlide { ModelAnswer(card.text) }
+        return
+    }
     if (reel == null && photo == null) {
         CenterSlide { Text(card.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium) }
         return
     }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (reel != null) {
-                if (active) ReelVideo(reel.id, viewModel::streamHeaders)
-            } else if (photo != null) {
-                CardPhoto(photo, card.text.ifEmpty { "Zdjęcie z wyjaśnieniem" }, viewModel::photo)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        // Tekst nie zabiera filmowi ani grafice więcej niż 40% planszy; dłuższy przewija się w miejscu.
+        val textLimit = maxHeight * 0.4f
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (reel != null) {
+                    if (active) ReelVideo(reel.id, viewModel::streamHeaders)
+                } else if (photo != null) {
+                    CardPhoto(photo, card.text.ifEmpty { "Grafika z odpowiedzią" }, viewModel::photo)
+                }
+            }
+            if (card.text.isNotEmpty()) {
+                Text(
+                    card.text,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = textLimit).verticalScroll(rememberScrollState()).padding(16.dp),
+                )
+            }
+            if (reel?.kind == "ai") {
+                Text(
+                    "Film przygotowany przez AI",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
-        val caption = if (reel?.kind == "ai") "Film przygotowany przez AI" else card.text
-        if (caption.isNotEmpty()) {
-            Text(caption, color = Color.White, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun ModelAnswer(text: String) = Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = EkotakGreen.copy(alpha = 0.14f),
+    border = BorderStroke(2.dp, EkotakGreen),
+    modifier = Modifier.fillMaxWidth(),
+) {
+    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Odpowiedź wzorcowa", style = MaterialTheme.typography.bodyMedium)
+        if (text.length > 80) {
+            Text(text, style = MaterialTheme.typography.titleMedium)
+        } else {
+            Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 /** Tyle ruchu palca w górę na zablokowanym pytaniu pokazuje podpowiedź. */
 private val PULL = 40.dp
 
-/** Nauka: pytanie, w bok jego wyjaśnienie, w górę następne pytanie. */
+/** Nauka: pytanie, w bok plansze odpowiedzi, w górę następne pytanie. */
 @Composable
 fun StudyContent(
     study: LearningViewModel.StudyUi,
@@ -157,7 +157,7 @@ private fun Feed(
         ) {
             Surface(shape = RoundedCornerShape(99.dp), color = MaterialTheme.colorScheme.inverseSurface) {
                 Text(
-                    "Najpierw zobacz całe wyjaśnienie",
+                    "Najpierw zobacz odpowiedź wzorcową",
                     color = MaterialTheme.colorScheme.inverseOnSurface,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -193,7 +193,7 @@ private fun slidesOf(e: LearningStudyEntryDto, viewModel: LearningViewModel): Li
             e.changeNote?.let { Note("Co się zmieniło: $it") }
         }
     }
-    return listOf(question) + e.cards.mapIndexed { i, c -> cardSlide(c, viewModel, "Wyjaśnienie".takeIf { i == 0 }) }
+    return listOf(question) + e.cards.map { cardSlide(it, viewModel) }
 }
 
 /** Żadne pytanie nie jest jeszcze otwarte: dlaczego i kiedy będzie. */
