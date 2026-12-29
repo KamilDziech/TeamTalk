@@ -283,10 +283,14 @@ private fun LazyListScope.testItems(data: LearningOverviewDto, busy: Boolean, vi
         if (canTest(t)) {
             TestCard(t, data.day, busy, results) { viewModel.startTest(t.nodeId) }
         } else {
-            ClosedTest(t, results) { viewModel.open(LearningView.STUDY) }
+            ClosedTest(t, busy, results, { viewModel.startTest(t.nodeId) }) { viewModel.open(LearningView.STUDY) }
         }
     }
 }
+
+private const val TEST_RULES =
+    "Każde pytanie ma limit czasu, a szybkość liczy się do rankingu. Test możesz przerwać i dokończyć później, " +
+        "ale pytanie otwarte w chwili wyjścia liczy się jako błędne. Wynik zobaczysz na końcu."
 
 @Composable
 private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResults: () -> Unit, onStart: () -> Unit) {
@@ -317,11 +321,7 @@ private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResul
             )
         }
         if (sure) {
-            Note(
-                "Każde pytanie ma limit czasu, a szybkość liczy się do rankingu. Test możesz przerwać i dokończyć później, " +
-                    "ale pytanie otwarte w chwili wyjścia liczy się jako błędne. Wynik zobaczysz na końcu.",
-                Orange600,
-            )
+            Note(TEST_RULES, Orange600)
         }
         Button(onClick = { if (sure) onStart() else sure = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -340,7 +340,14 @@ private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResul
 }
 
 @Composable
-private fun ClosedTest(t: LearningTrainingDto, onResults: () -> Unit, onStudy: () -> Unit) = LearningCard {
+private fun ClosedTest(
+    t: LearningTrainingDto,
+    busy: Boolean,
+    onResults: () -> Unit,
+    onStart: () -> Unit,
+    onStudy: () -> Unit,
+) = LearningCard {
+    var sure by remember { mutableStateOf(false) }
     val test = t.test
     Lead(t.nodeName)
     when {
@@ -362,6 +369,12 @@ private fun ClosedTest(t: LearningTrainingDto, onResults: () -> Unit, onStudy: (
                 style = MaterialTheme.typography.bodyLarge,
             )
             test.nextOn?.let { Muted("Następny test: do ${dayText(it)}") }
+        }
+    }
+    if (test.status == "passed" && t.total > 0) {
+        if (sure) Note("$TEST_RULES Jeśli tym razem nie zdasz, zostaje poprzedni zdany wynik.", Orange600)
+        Button(onClick = { if (sure) onStart() else sure = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "Otwieram…" else if (sure) "Pokaż pytanie" else "Wykonaj jeszcze raz")
         }
     }
     if (test.id != null) OutlinedButton(onClick = onResults, modifier = Modifier.fillMaxWidth()) { Text("Odpowiedzi z testu") }
@@ -451,8 +464,8 @@ private fun LazyListScope.rankingItems(data: LearningRankingDto?, error: String?
     items(data.rows, key = { it.userId }) { RankRow(it) }
     item {
         Muted(
-            "Wynik testu daje do 80 punktów, a szybkość dobrych odpowiedzi do 20. Liczy się średnia z dwóch ostatnich " +
-                "podejść, a przy jednym podejściu ten jeden wynik.",
+            "Wynik testu daje do 80 punktów, a szybkość dobrych odpowiedzi do 20. Liczy się średnia punktów " +
+                "z dwóch ostatnich testów, a po jednym teście punkty z tego testu.",
         )
     }
 }

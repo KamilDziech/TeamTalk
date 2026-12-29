@@ -231,6 +231,8 @@ data class LearningTestStepDto(
     /** Odpowiedzi, które sprawdza technolog. */
     val reviewing: Int = 0,
     val testOnly: Boolean = false,
+    /** Ten test niezdany, ale liczy się wcześniejszy zdany. */
+    val stillPassed: Boolean = false,
     val correct: Int? = null,
     val passed: Boolean? = null,
     /** Rozstrzygnięcie znane przed końcem ocen. */

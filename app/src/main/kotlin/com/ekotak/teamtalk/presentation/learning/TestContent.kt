@@ -232,6 +232,8 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
     }
     if (passed) {
         Note("Masz uprawnienie: ${step.nodeName}", Green600)
+    } else if (step.stillPassed) {
+        Note("Zostaje poprzedni zdany wynik. Nadal masz uprawnienie.", Green600)
     } else if (!step.testOnly) {
         val parts = (step.total + MODULE_SIZE - 1) / MODULE_SIZE
         LearningCard {
