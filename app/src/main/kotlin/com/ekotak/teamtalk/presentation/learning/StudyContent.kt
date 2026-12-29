@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,14 +24,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +44,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -94,6 +99,12 @@ private fun Feed(
     val pager = rememberPagerState(study.start) { pages }
     val scope = rememberCoroutineScope()
     val go = { page: Int -> scope.launch { pager.animateScrollToPage(page) } }
+    // Zmiana numeru otwiera pytania od pierwszej planszy; bez tego wracałyby na tej, na której je zostawiono.
+    var round by rememberSaveable { mutableIntStateOf(0) }
+    val restart = { page: Int ->
+        round++
+        scope.launch { pager.scrollToPage(page) }
+    }
 
     var pulled by remember { mutableIntStateOf(0) }
     var hint by remember { mutableStateOf(false) }
@@ -125,7 +136,13 @@ private fun Feed(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             val current = entries.getOrNull(pager.currentPage)
-            StudyTop(current?.nodeName ?: "Nauka", current?.let { "${pager.currentPage + 1} z ${entries.size}" }) { viewModel.closeStudy() }
+            // Taśma łączy szkolenia, więc „Od początku” wraca do pierwszego pytania tego, które jest na ekranie.
+            val first = entries.indexOfFirst { it.nodeId == current?.nodeId }
+            StudyTop(
+                current?.nodeName ?: "Nauka",
+                current?.let { "${pager.currentPage + 1} z ${entries.size}" },
+                onRestart = if (current != null && pager.currentPage > first) ({ restart(first) }) else null,
+            ) { viewModel.closeStudy() }
             VerticalPager(
                 pager,
                 Modifier.weight(1f).nestedScroll(pull),
@@ -136,16 +153,18 @@ private fun Feed(
                 val entry = entries.getOrNull(page)
                 val shown = pager.settledPage == page
                 if (entry == null) {
-                    Finish(shown, study.result, waiting, viewModel) { go(0) }
+                    Finish(shown, study.result, waiting, viewModel) { restart(0) }
                 } else {
                     val slides = remember(entry.itemId) { slidesOf(entry, viewModel) }
-                    Reel(
-                        slides = slides,
-                        active = shown,
-                        onComplete = { viewModel.markRead(entry.itemId) },
-                        onNext = { go(page + 1) },
-                        nextLabel = if (page == entries.lastIndex) "Zakończ" else "Następne pytanie",
-                    )
+                    key(round) {
+                        Reel(
+                            slides = slides,
+                            active = shown,
+                            onComplete = { viewModel.markRead(entry.itemId) },
+                            onNext = { go(page + 1) },
+                            nextLabel = if (page == entries.lastIndex) "Zakończ" else "Następne pytanie",
+                        )
+                    }
                 }
             }
         }
@@ -168,7 +187,7 @@ private fun Feed(
 }
 
 @Composable
-private fun StudyTop(title: String, counter: String?, onClose: () -> Unit) = Row(
+private fun StudyTop(title: String, counter: String?, onRestart: (() -> Unit)? = null, onClose: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -182,6 +201,17 @@ private fun StudyTop(title: String, counter: String?, onClose: () -> Unit) = Row
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
+    onRestart?.let {
+        TextButton(onClick = it, contentPadding = PaddingValues(horizontal = 8.dp)) {
+            Text(
+                "Od początku",
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+                textDecoration = TextDecoration.Underline,
+                maxLines = 1,
+            )
+        }
+    }
     counter?.let { Muted(it) }
 }
 
