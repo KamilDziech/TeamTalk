@@ -1356,12 +1356,8 @@ interface TeamTalkApi {
     @GET("api/learning/my/overview")
     suspend fun getLearningOverview(): LearningOverviewDto
 
-    /** Moduł nauki, numerowany od 1. */
-    @GET("api/learning/my/modules/{nodeId}/{no}")
-    suspend fun getLearningModule(@Path("nodeId") nodeId: String, @Path("no") no: Int): LearningReadingSetDto
-
-    @GET("api/learning/my/reminders")
-    suspend fun getLearningReminders(): LearningReadingSetDto
+    @GET("api/learning/my/study")
+    suspend fun getLearningStudy(): LearningStudyDto
 
     @POST("api/learning/my/readings")
     suspend fun readLearning(@Body body: LearningReadRequest): LearningOkDto

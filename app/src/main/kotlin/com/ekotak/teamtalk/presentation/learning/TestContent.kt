@@ -234,11 +234,10 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
         Note("Masz uprawnienie: ${step.nodeName}", Green600)
     } else if (step.stillPassed) {
         Note("Zostaje poprzedni zdany wynik. Nadal masz uprawnienie.", Green600)
-    } else if (!step.testOnly) {
-        val parts = (step.total + MODULE_SIZE - 1) / MODULE_SIZE
+    } else if (!step.free) {
         LearningCard {
             Text("Test jest zablokowany", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Muted("Przeczytaj w Nauce $parts ${plural(parts, "moduł", "moduły", "modułów")}. Możesz zrobić wszystko dziś i od razu wrócić do testu.")
+            Muted("Przeczytaj w Nauce wszystkie pytania (${step.total}). Możesz zrobić to dziś i od razu wrócić do testu.")
         }
     }
     LearningCard {
@@ -248,12 +247,11 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
     }
     val study = { onClose(LearningView.STUDY) }
     val ranking = { onClose(LearningView.RANKING) }
-    if (step.testOnly) {
-        if (!passed) {
-            Button(onClick = onRestart, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(if (busy) "Otwieram…" else "Zacznij od nowa")
-            }
+    if (step.free && !passed) {
+        Button(onClick = onRestart, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "Otwieram…" else "Zacznij od nowa")
         }
+        OutlinedButton(onClick = study, modifier = Modifier.fillMaxWidth()) { Text("Przejdź do nauki") }
         OutlinedButton(onClick = ranking, modifier = Modifier.fillMaxWidth()) { Text("Zobacz ranking") }
         return
     }

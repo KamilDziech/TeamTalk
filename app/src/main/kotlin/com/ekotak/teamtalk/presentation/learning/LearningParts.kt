@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ekotak.teamtalk.data.remote.dto.LearningAnswerDto
+import com.ekotak.teamtalk.data.remote.dto.LearningPicture
 import com.ekotak.teamtalk.data.remote.dto.LearningQuestion
 import com.ekotak.teamtalk.presentation.theme.EkotakGreen
 import com.ekotak.teamtalk.presentation.theme.Red600
@@ -165,7 +166,7 @@ fun OptionPhoto(key: String, load: suspend (String) -> File?) = LoadedPhoto(key,
 
 /** Zdjęcie albo znak zapytania; bez zdjęcia odpowiedzi są zaraz pod pytaniem. */
 @Composable
-fun QuestionPicture(question: LearningQuestion, load: suspend (String) -> File?) {
+fun QuestionPicture(question: LearningPicture, load: suspend (String) -> File?) {
     val photo = question.photo
     if (photo != null) return QuestionPhoto(photo, load)
     if (!question.photoMark) return

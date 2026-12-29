@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,7 +57,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ekotak.teamtalk.data.learning.LearningRepository
 import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
@@ -71,9 +69,6 @@ import com.ekotak.teamtalk.presentation.crm.formatDateTime
 import com.ekotak.teamtalk.presentation.theme.Green600
 import com.ekotak.teamtalk.presentation.theme.Orange600
 import com.ekotak.teamtalk.presentation.theme.Red600
-
-/** Tyle pytań ma moduł nauki (jak `MODULE_SIZE` w API). */
-const val MODULE_SIZE = 20
 
 /** Od ilu procent test jest zdany (jak `TEST_PASS_RATIO` w API). */
 const val PASS_PERCENT = 80
@@ -114,7 +109,7 @@ fun LearningScreen(onNavigateBack: () -> Unit, viewModel: LearningViewModel = hi
                 when {
                     state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     state.test != null -> TestContent(state, viewModel)
-                    study != null -> StudyContent(study, state.waiting, viewModel)
+                    study != null -> StudyContent(study, state.overview, state.waiting, viewModel)
                     state.openHistory != null -> state.openHistory?.let { HistoryAnswer(it, viewModel) }
                     else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = viewModel::refresh) {
                         LazyColumn(
@@ -143,7 +138,7 @@ fun LearningScreen(onNavigateBack: () -> Unit, viewModel: LearningViewModel = hi
                             when (state.view) {
                                 LearningView.HOME -> data?.let { homeItems(it, state.team?.canAssign == true, viewModel::open) }
                                 LearningView.TEST -> data?.let { testItems(it, state.busy, viewModel) }
-                                LearningView.STUDY -> data?.let { studyItems(it, viewModel::openStudy) }
+                                LearningView.STUDY -> Unit // cały ekran zajmuje StudyContent
                                 LearningView.RANKING -> rankingItems(state.ranking, state.rankingError, viewModel::pickRanking)
                                 LearningView.PERMITS -> data?.let { permitItems(it.permits) }
                                 LearningView.HISTORY -> historyItems(state, viewModel)
@@ -187,6 +182,7 @@ private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, on
     if (data.trainings.isEmpty()) item { NoTraining() }
     val tests = data.trainings.count(::canTest)
     val due = data.reminders.count
+    val left = data.trainings.filter { it.learning }.sumOf { it.total - it.read }
     item {
         ModuleCard(
             LearningView.TEST,
@@ -200,11 +196,13 @@ private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, on
         ModuleCard(
             LearningView.STUDY,
             Icons.AutoMirrored.Outlined.MenuBook,
-            "Pytania i odpowiedzi do czytania.",
+            "Pytania z wyjaśnieniem.",
             when {
                 due > 0 -> "$due ${plural(due, "przypomnienie", "przypomnienia", "przypomnień")} na dziś"
-                data.trainings.any { it.test.status == "failed" } -> "Przeczytaj, żeby odblokować test"
-                else -> "Brak przypomnień na dziś"
+                left > 0 -> "${questions(left)} do przeczytania" +
+                    if (data.trainings.any { it.test.status == "failed" }) ", żeby odblokować test" else ""
+                data.trainings.any { it.learning } -> "Wszystko przeczytane"
+                else -> "Otworzy się po teście"
             },
             onOpen,
         )
@@ -269,7 +267,7 @@ private fun ModuleCard(view: LearningView, icon: ImageVector, text: String, stat
 }
 
 @Composable
-private fun NoTraining() = LearningCard {
+fun NoTraining() = LearningCard {
     Lead("Nie masz jeszcze przypisanego szkolenia")
     Muted("Szkolenie przypisuje zarząd. Potem pojawi się tu test, a po nim nauka.")
 }
@@ -301,7 +299,7 @@ private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResul
         Muted(
             when (test.status) {
                 "open" -> "Test w toku. Zostało ${questions(test.total - test.answered)}."
-                "retest" -> if (t.testOnly) {
+                "retest" -> if (t.free) {
                     "Ostatni test niezdany${test.percent?.let { ": $it%" }.orEmpty()}. Możesz zacząć od nowa: ${questions(t.total)}, zdajesz od $PASS_PERCENT%."
                 } else {
                     "Cała nauka przeczytana, test jest odblokowany. ${questions(t.total)}, zdajesz od $PASS_PERCENT%."
@@ -359,7 +357,7 @@ private fun ClosedTest(
                 style = MaterialTheme.typography.bodyLarge,
             )
             Bar(t.read, t.total)
-            Muted("Nauka: ${t.modulesRead} z ${t.modules.size} ${if (t.modules.size == 1) "modułu" else "modułów"}")
+            Muted("Nauka: ${t.read} z ${t.total} pytań")
             OutlinedButton(onClick = onStudy, modifier = Modifier.fillMaxWidth()) { Text("Przejdź do nauki") }
         }
         else -> {
@@ -378,56 +376,6 @@ private fun ClosedTest(
         }
     }
     if (test.id != null) OutlinedButton(onClick = onResults, modifier = Modifier.fillMaxWidth()) { Text("Odpowiedzi z testu") }
-}
-
-// ── Nauka ────────────────────────────────────────────────────────────────────
-
-private fun LazyListScope.studyItems(data: LearningOverviewDto, onOpen: (String) -> Unit) {
-    if (data.trainings.isEmpty()) item { NoTraining() }
-    val due = data.reminders
-    if (due.count > 0) {
-        item {
-            LearningCard {
-                Lead("Przypomnienia na dziś")
-                Muted("${questions(due.count)} z ${due.trainings} ${if (due.trainings == 1) "szkolenia" else "szkoleń"}")
-                Button(onClick = { onOpen(LearningRepository.REMINDERS) }, modifier = Modifier.fillMaxWidth()) { Text("Czytaj") }
-            }
-        }
-    }
-    data.trainings.forEach { t ->
-        item(key = t.id) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(t.nodeName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                when {
-                    t.total == 0 -> Muted("To szkolenie nie ma jeszcze pytań dla Twojej roli.")
-                    t.testOnly -> Muted("To szkolenie ma na razie tylko test.")
-                    t.test.status == "open" -> Muted("Nauka otworzy się, gdy dokończysz test.")
-                    !t.learning -> Muted("Nauka otworzy się po teście.")
-                    t.test.status == "failed" -> Muted("Po przeczytaniu wszystkich modułów odblokuje się test.")
-                }
-            }
-        }
-        if (t.learning && t.total > 0) {
-            itemsIndexed(t.modules, key = { i, _ -> "${t.id}-$i" }) { i, m ->
-                val done = m.read == m.total
-                val open = { onOpen(LearningRepository.moduleKey(t.nodeId, i + 1)) }
-                LearningCard {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Moduł ${i + 1}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                            Muted((if (done) "✓ " else "") + "${m.read} z ${m.total} przeczytanych")
-                            if (m.read > 0 && !done) Bar(m.read, m.total)
-                        }
-                        if (m.read > 0 && !done) {
-                            Button(onClick = open) { Text("Dalej") }
-                        } else {
-                            OutlinedButton(onClick = open) { Text(if (done) "Otwórz" else "Zacznij") }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 // ── Ranking ──────────────────────────────────────────────────────────────────

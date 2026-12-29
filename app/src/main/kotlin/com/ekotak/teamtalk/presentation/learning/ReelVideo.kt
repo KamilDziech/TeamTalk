@@ -16,7 +16,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,13 +25,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.ekotak.teamtalk.BuildConfig
 
 /**
- * Film z odpowiedzią na całą kartę: rusza sam, dotknięcie zatrzymuje i wznawia.
+ * Film na całą planszę: rusza sam, dotknięcie zatrzymuje i wznawia.
  * Systemowy `VideoView`: strumień z API (`Range`) z ciasteczkiem sesji
  * w nagłówku, bez dodatkowej biblioteki odtwarzacza.
  */
 @Composable
-fun ReelVideo(reelId: String, headers: suspend () -> Map<String, String>, onEnd: () -> Unit) {
-    val ended by rememberUpdatedState(onEnd)
+fun ReelVideo(reelId: String, headers: suspend () -> Map<String, String>) {
     val auth by produceState<Map<String, String>?>(null) { value = headers() }
     var view by remember(reelId) { mutableStateOf<VideoView?>(null) }
     var ready by remember(reelId) { mutableStateOf(false) }
@@ -61,14 +59,9 @@ fun ReelVideo(reelId: String, headers: suspend () -> Map<String, String>, onEnd:
                             ready = true
                             if (playing) start()
                         }
-                        setOnCompletionListener {
-                            playing = false
-                            ended()
-                        }
+                        setOnCompletionListener { playing = false }
                         setOnErrorListener { _, _, _ ->
                             failed = true
-                            // Uszkodzony film nie może zablokować nauki.
-                            ended()
                             true
                         }
                         val url = "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/learning/my/reels/$reelId/video"

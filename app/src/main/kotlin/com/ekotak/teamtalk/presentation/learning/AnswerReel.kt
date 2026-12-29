@@ -25,7 +25,7 @@ import com.ekotak.teamtalk.presentation.theme.Red600
 @Composable
 fun AnswerReel(row: LearningHistoryRowDto, viewModel: LearningViewModel, modifier: Modifier = Modifier) = Reel(
     slides = listOf(
-        ReelSlide("question") { _, _ ->
+        ReelSlide("question") {
             TextSlide {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Muted(row.nodeName, Modifier.weight(1f))
@@ -37,8 +37,8 @@ fun AnswerReel(row: LearningHistoryRowDto, viewModel: LearningViewModel, modifie
                 row.review.changeNote?.let { Note("Co się zmieniło: $it") }
             }
         },
-    ) + row.review.cards.mapIndexed { i, c -> cardSlide(c, gated = false, viewModel, "Zobacz odpowiedź".takeIf { i == 0 }) } +
-        ReelSlide("outcome", open = "Twój wynik") { _, _ ->
+    ) + row.review.cards.mapIndexed { i, c -> cardSlide(c, viewModel, "Wyjaśnienie".takeIf { i == 0 }) } +
+        ReelSlide("outcome", open = "Twój wynik") {
             TextSlide { Outcome(row, row.answer, row.review, viewModel) }
         },
     modifier = modifier,

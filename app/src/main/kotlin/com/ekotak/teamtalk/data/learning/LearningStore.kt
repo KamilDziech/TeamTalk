@@ -2,7 +2,7 @@ package com.ekotak.teamtalk.data.learning
 
 import android.content.Context
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
-import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyDto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,8 +22,8 @@ data class LearningSaved(
     val reads: List<QueuedRead> = emptyList(),
     /** Ostatni stan z serwera: pozwala czytać naukę bez zasięgu. */
     val overview: LearningOverviewDto? = null,
-    /** Otwierane już moduły, klucz z [LearningRepository.moduleKey]. */
-    val sets: Map<String, LearningReadingSetDto> = emptyMap(),
+    /** Ostatnio otwarta nauka. */
+    val study: LearningStudyDto? = null,
 )
 
 /**

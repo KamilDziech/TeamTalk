@@ -15,8 +15,8 @@ import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningQuestion
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
-import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
 import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStepDto
 import com.ekotak.teamtalk.domain.model.MySkillEntry
 import com.ekotak.teamtalk.domain.model.mineEntries
@@ -71,9 +71,9 @@ class LearningViewModel @Inject constructor(
     )
 
     data class StudyUi(
-        val key: String,
-        val set: LearningReadingSetDto? = null,
-        val at: Int = 0,
+        val data: LearningStudyDto? = null,
+        /** Pytanie, na którym nauka się otwiera. */
+        val start: Int = 0,
         val error: String? = null,
         /** Stan z serwera po wysłaniu całej nauki; null = jeszcze nie dotarła. */
         val result: LearningOverviewDto? = null,
@@ -178,65 +178,61 @@ class LearningViewModel @Inject constructor(
         _state.update { it.copy(view = view, study = null, openRow = null) }
         if (view == LearningView.HISTORY) viewModelScope.launch { loadHistory(reset = true) }
         if (view == LearningView.RANKING) pickRanking(_state.value.ranking?.nodeId)
+        if (view == LearningView.STUDY) openStudy()
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     // ── Nauka ────────────────────────────────────────────────────────────────
 
-    fun openStudy(key: String) {
-        _state.update { it.copy(study = StudyUi(key)) }
+    /** Od razu pierwsze nieprzeczytane pytanie; gdy wszystko przeczytane, od początku. */
+    fun openStudy() {
+        _state.update { it.copy(study = StudyUi()) }
         viewModelScope.launch {
-            val r = guarded { repository.set(key) }
-            val set = r.getOrNull()
-            updateStudy(key) {
-                // Przeczytany w całości moduł otwiera się od początku.
-                it.copy(
-                    set = set,
-                    at = set?.entries?.indexOfFirst { e -> !e.read }?.coerceAtLeast(0) ?: 0,
-                    error = r.exceptionOrNull()?.message,
-                )
+            val r = guarded { repository.study() }
+            val data = r.getOrNull()
+            val start = data?.entries?.indexOfFirst { !it.read }?.coerceAtLeast(0) ?: 0
+            updateStudy { it.copy(data = data, start = start, error = r.exceptionOrNull()?.message) }
+            // Zdjęcia z góry, zaczynając od otwartego pytania: piwnica bez zasięgu nie zatrzyma nauki w połowie.
+            val entries = data?.entries.orEmpty()
+            for (e in entries.drop(start) + entries.take(start)) {
+                if (_state.value.study == null) break
+                (listOf(e.photo) + e.cards.map { it.photo }).filterNotNull().forEach { repository.photo(it) }
             }
-            // Zdjęcia z góry: piwnica bez zasięgu nie zatrzyma nauki w połowie.
-            set?.entries?.flatMap { e -> listOf(e.photo) + e.options.map { it.photo } + e.cards.map { it.photo } }
-                ?.filterNotNull()?.forEach { repository.photo(it) }
         }
     }
 
     fun markRead(itemId: String) {
-        val key = _state.value.study?.key ?: return
-        if (_state.value.study?.set?.entries?.any { it.itemId == itemId && !it.read } != true) return
-        updateStudy(key) { s ->
-            s.copy(set = s.set?.copy(entries = s.set.entries.map { if (it.itemId == itemId) it.copy(read = true) else it }))
+        val entries = _state.value.study?.data?.entries ?: return
+        if (entries.none { it.itemId == itemId && !it.read }) return
+        updateStudy { s ->
+            s.copy(
+                data = LearningStudyDto(entries.map { if (it.itemId == itemId) it.copy(read = true) else it }),
+                result = null,
+            )
         }
         viewModelScope.launch {
-            guarded { repository.read(key, itemId) }.exceptionOrNull()?.let(::say)
+            guarded { repository.read(itemId) }.exceptionOrNull()?.let(::say)
             guarded { repository.flush() }
         }
     }
 
-    fun studyTo(index: Int) {
-        val study = _state.value.study ?: return
-        updateStudy(study.key) { it.copy(at = index.coerceAtLeast(0)) }
-        if (index >= (study.set?.entries?.size ?: return)) finishStudy(study.key)
-    }
-
     /** Wynik nauki dopiero, gdy doszły wszystkie przeczytania. */
-    private fun finishStudy(key: String) = viewModelScope.launch {
-        while (_state.value.study?.key == key) {
+    suspend fun finishStudy() {
+        while (_state.value.study != null) {
             val fresh = guarded { if (repository.flush()) repository.overview() else null }.getOrNull()
-            if (fresh != null) return@launch updateStudy(key) { it.copy(result = fresh) }
+            if (fresh != null) return updateStudy { it.copy(result = fresh) }
             delay(5_000)
         }
     }
 
-    fun closeStudy(view: LearningView = LearningView.STUDY) {
+    fun closeStudy(view: LearningView = LearningView.HOME) {
         open(view)
         viewModelScope.launch { load() }
     }
 
-    private fun updateStudy(key: String, change: (StudyUi) -> StudyUi) = _state.update { s ->
-        if (s.study?.key == key) s.copy(study = change(s.study)) else s
+    private fun updateStudy(change: (StudyUi) -> StudyUi) = _state.update { s ->
+        if (s.study != null) s.copy(study = change(s.study)) else s
     }
 
     // ── Ranking ──────────────────────────────────────────────────────────────

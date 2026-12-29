@@ -11,10 +11,11 @@ import com.ekotak.teamtalk.data.remote.dto.LearningOrderTestRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
 import com.ekotak.teamtalk.data.remote.dto.LearningReadRequest
-import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
 import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyDto
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyEntryDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTestNextRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStartRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStepDto
@@ -73,49 +74,45 @@ class LearningRepository @Inject constructor(
         return fresh
     }
 
-    /** Moduł z serwera, a bez zasięgu ten zapisany na telefonie. */
-    suspend fun set(key: String): LearningReadingSetDto {
+    /** Nauka z serwera, a bez zasięgu ta zapisana na telefonie. */
+    suspend fun study(): LearningStudyDto {
+        // Najpierw zaległe przeczytania, żeby serwer wskazał właściwe pierwsze pytanie.
+        flush()
         val fresh = try {
-            call {
-                if (key == REMINDERS) api.getLearningReminders() else api.getLearningModule(key.substringBefore('/'), key.substringAfter('/').toInt())
-            }
+            call { api.getLearningStudy() }
         } catch (e: LearningOfflineException) {
-            open()
-            return _saved.value.sets[key] ?: throw e
+            return _saved.value.study ?: throw e
         }
-        save { it.copy(sets = it.sets + (key to fresh)) }
-        return fresh
+        save { s ->
+            // Niewysłane przeczytanie serwer pokazuje jeszcze jako nieprzeczytane.
+            val waiting = s.reads.map { it.itemId }.toSet()
+            s.copy(study = LearningStudyDto(fresh.entries.map { if (it.itemId in waiting) it.copy(read = true) else it }))
+        }
+        return _saved.value.study ?: fresh
     }
 
     /** Zapisuje przeczytanie na telefonie i od razu liczy je w postępie; wysyła je [flush] albo robotnik. */
-    suspend fun read(key: String, itemId: String) {
+    suspend fun read(itemId: String) {
         save { s ->
-            val fresh = s.sets[key]?.entries?.any { it.itemId == itemId && !it.read } == true
+            val fresh = s.study?.entries?.firstOrNull { it.itemId == itemId && !it.read }
             s.copy(
                 reads = s.reads.filterNot { it.itemId == itemId } + QueuedRead(itemId, System.currentTimeMillis()),
-                sets = s.sets.mapValues { (k, set) ->
-                    if (k != key) set else set.copy(entries = set.entries.map { if (it.itemId == itemId) it.copy(read = true) else it })
+                study = s.study?.let { st ->
+                    LearningStudyDto(st.entries.map { if (it.itemId == itemId) it.copy(read = true) else it })
                 },
-                overview = if (fresh) s.overview?.counted(key) else s.overview,
+                overview = if (fresh != null) s.overview?.counted(fresh) else s.overview,
             )
         }
         // Robotnik zamówiony od razu: wyśle naukę także, gdy system zamknie aplikację.
         scheduler.scheduleSync()
     }
 
-    private fun LearningOverviewDto.counted(key: String): LearningOverviewDto {
-        if (key == REMINDERS) return copy(reminders = reminders.copy(count = (reminders.count - 1).coerceAtLeast(0)))
-        val nodeId = key.substringBefore('/')
-        val index = key.substringAfter('/').toInt() - 1
-        return copy(
-            trainings = trainings.map { t ->
-                if (t.nodeId != nodeId) t else t.copy(
-                    read = (t.read + 1).coerceAtMost(t.total),
-                    modules = t.modules.mapIndexed { i, m -> if (i == index) m.copy(read = (m.read + 1).coerceAtMost(m.total)) else m },
-                )
-            },
-        )
-    }
+    private fun LearningOverviewDto.counted(entry: LearningStudyEntryDto): LearningOverviewDto =
+        if (entry.due) {
+            copy(reminders = reminders.copy(count = (reminders.count - 1).coerceAtLeast(0)))
+        } else {
+            copy(trainings = trainings.map { if (it.nodeId == entry.nodeId) it.copy(read = (it.read + 1).coerceAtMost(it.total)) else it })
+        }
 
     suspend fun ranking(nodeId: String?): LearningRankingDto = call { api.getLearningRanking(nodeId) }
 
@@ -125,8 +122,8 @@ class LearningRepository @Inject constructor(
 
     suspend fun nextTest(id: String, openKey: String): LearningTestStepDto {
         val step = call { api.nextLearningTest(id, LearningTestNextRequest(openKey)) }
-        // Po teście nauka liczy się od nowa, więc zapisane moduły są nieaktualne.
-        if (step.finished) save { it.copy(sets = emptyMap()) }
+        // Po teście nauka liczy się od nowa, więc zapisana jest nieaktualna.
+        if (step.finished) save { it.copy(study = null) }
         return step
     }
 
@@ -230,10 +227,4 @@ class LearningRepository @Inject constructor(
             else -> m.jsonPrimitive.contentOrNull
         }
     }.getOrNull()
-
-    companion object {
-        const val REMINDERS = "reminders"
-
-        fun moduleKey(nodeId: String, no: Int) = "$nodeId/$no"
-    }
 }

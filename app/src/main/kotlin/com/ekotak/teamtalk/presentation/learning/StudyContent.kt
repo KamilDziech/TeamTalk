@@ -1,169 +1,244 @@
 package com.ekotak.teamtalk.presentation.learning
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
-import com.ekotak.teamtalk.data.remote.dto.LearningReadingEntryDto
-import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
-import com.ekotak.teamtalk.presentation.theme.Green600
-import com.ekotak.teamtalk.presentation.theme.Orange600
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyEntryDto
 import com.ekotak.teamtalk.presentation.theme.Red600
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Moduł nauki albo przypomnienia: pytania i odpowiedzi tylko do czytania. */
+/** Tyle ruchu palca w górę na zablokowanym pytaniu pokazuje podpowiedź. */
+private val PULL = 40.dp
+
+/** Nauka: pytanie, w bok jego wyjaśnienie, w górę następne pytanie. */
 @Composable
-fun StudyContent(study: LearningViewModel.StudyUi, waiting: Int, viewModel: LearningViewModel) {
+fun StudyContent(
+    study: LearningViewModel.StudyUi,
+    overview: LearningOverviewDto?,
+    waiting: Int,
+    viewModel: LearningViewModel,
+) {
     BackHandler { viewModel.closeStudy() }
-    val set = study.set
+    val entries = study.data?.entries
+    if (!entries.isNullOrEmpty()) {
+        Feed(entries, study, waiting, viewModel)
+        return
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            TextButton(onClick = { viewModel.closeStudy() }) { Text("Zamknij") }
-            Spacer(Modifier.weight(1f))
-            if (set != null && study.at < set.entries.size) {
-                Text("${set.title}: ${study.at + 1} z ${set.entries.size}", style = MaterialTheme.typography.titleSmall)
-            }
-        }
-        if (set == null) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (study.error == null) {
-                    Muted("Otwieram naukę…")
-                } else {
+        StudyTop("Nauka", null) { viewModel.closeStudy() }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when {
+                entries != null -> overview?.let { NoStudy(it) }
+                study.error == null -> Muted("Otwieram naukę…")
+                else -> {
                     Note(study.error, Red600)
-                    OutlinedButton(onClick = { viewModel.openStudy(study.key) }) { Text("Spróbuj ponownie") }
+                    OutlinedButton(onClick = viewModel::openStudy) { Text("Spróbuj ponownie") }
                 }
             }
-            return@Column
         }
-        // Następne pytanie wjeżdża od dołu, poprzednie od góry.
-        AnimatedContent(
-            targetState = study.at,
-            transitionSpec = {
-                val dir = if (targetState > initialState) 1 else -1
-                slideInVertically { it * dir } togetherWith slideOutVertically { -it * dir }
-            },
-            label = "nauka",
-        ) { at ->
-            val entry = set.entries.getOrNull(at)
-            if (entry == null) {
-                Finish(set, study.result, waiting, viewModel)
-            } else {
-                // Karty przeczytane w tym wejściu odblokowują się same; zapis nie może ich przestawić.
-                val slides = remember(entry.itemId) { slidesOf(entry, viewModel) }
-                Reel(
-                    slides = slides,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                    onComplete = { viewModel.markRead(entry.itemId) },
-                    onNext = { viewModel.studyTo(at + 1) },
-                    onBack = if (at > 0) ({ viewModel.studyTo(at - 1) }) else null,
-                    nextLabel = if (at == set.entries.lastIndex) "Zakończ" else "Następne pytanie",
+    }
+}
+
+@Composable
+private fun Feed(
+    entries: List<LearningStudyEntryDto>,
+    study: LearningViewModel.StudyUi,
+    waiting: Int,
+    viewModel: LearningViewModel,
+) {
+    // Taśma kończy się na pierwszym nieprzeczytanym: dalej nie ma czego przewinąć, dopóki się go nie obejrzy.
+    val open = entries.indexOfFirst { !it.read }
+    val pages by rememberUpdatedState(if (open == -1) entries.size + 1 else open + 1)
+    val pager = rememberPagerState(study.start) { pages }
+    val scope = rememberCoroutineScope()
+    val go = { page: Int -> scope.launch { pager.animateScrollToPage(page) } }
+
+    var pulled by remember { mutableIntStateOf(0) }
+    var hint by remember { mutableStateOf(false) }
+    LaunchedEffect(pulled) {
+        if (pulled == 0) return@LaunchedEffect
+        hint = true
+        delay(1_600)
+        hint = false
+    }
+    val limit = with(LocalDensity.current) { PULL.toPx() }
+    // Ruch w górę, którego nie zużyła ani plansza, ani taśma.
+    val pull = remember(limit) {
+        object : NestedScrollConnection {
+            private var sum = 0f
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) sum = if (consumed.y != 0f) 0f else sum + available.y
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (sum < -limit && pager.currentPage < entries.size) pulled++
+                sum = 0f
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            val current = entries.getOrNull(pager.currentPage)
+            StudyTop(current?.nodeName ?: "Nauka", current?.let { "${pager.currentPage + 1} z ${entries.size}" }) { viewModel.closeStudy() }
+            VerticalPager(
+                pager,
+                Modifier.weight(1f).nestedScroll(pull),
+                // Następne pytanie ma zdjęcie wczytane, zanim wjedzie na ekran.
+                beyondViewportPageCount = 1,
+                key = { entries.getOrNull(it)?.itemId ?: "koniec" },
+            ) { page ->
+                val entry = entries.getOrNull(page)
+                val shown = pager.settledPage == page
+                if (entry == null) {
+                    Finish(shown, study.result, waiting, viewModel) { go(0) }
+                } else {
+                    val slides = remember(entry.itemId) { slidesOf(entry, viewModel) }
+                    Reel(
+                        slides = slides,
+                        active = shown,
+                        onComplete = { viewModel.markRead(entry.itemId) },
+                        onNext = { go(page + 1) },
+                        nextLabel = if (page == entries.lastIndex) "Zakończ" else "Następne pytanie",
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            hint,
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            Surface(shape = RoundedCornerShape(99.dp), color = MaterialTheme.colorScheme.inverseSurface) {
+                Text(
+                    "Najpierw zobacz całe wyjaśnienie",
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                 )
             }
         }
     }
 }
 
-private fun slidesOf(e: LearningReadingEntryDto, viewModel: LearningViewModel): List<ReelSlide> {
-    val gated = !e.read
-    val question = ReelSlide("question") { _, _ ->
-        TextSlide {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Muted(e.nodeName, Modifier.weight(1f))
-                if (e.changeNote != null) Tag("ZMIANA", Orange600)
-            }
-            Text(e.prompt, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+@Composable
+private fun StudyTop(title: String, counter: String?, onClose: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+) {
+    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Zamknij naukę") }
+    Text(
+        title,
+        Modifier.weight(1f),
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    counter?.let { Muted(it) }
+}
+
+private fun slidesOf(e: LearningStudyEntryDto, viewModel: LearningViewModel): List<ReelSlide> {
+    val question = ReelSlide("question") {
+        CenterSlide {
             QuestionPicture(e, viewModel::photo)
-            e.known?.let { if (it) Note("W teście: odpowiedź dobra", Green600) else Note("W teście: odpowiedź błędna", Red600) }
+            Text(e.prompt, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             e.changeNote?.let { Note("Co się zmieniło: $it") }
         }
     }
-    val open = "Zobacz odpowiedź"
-    val choice = e.options.isNotEmpty()
-    val options = ReelSlide("options", if (gated) Gate.TIME else null, open) { _, _ ->
-        TextSlide {
-            if (e.kind == "order") {
-                Lead("Prawidłowa kolejność")
-                OptionTexts(e, e.correct, viewModel::photo)
-                return@TextSlide
+    return listOf(question) + e.cards.mapIndexed { i, c -> cardSlide(c, viewModel, "Wyjaśnienie".takeIf { i == 0 }) }
+}
+
+/** Żadne pytanie nie jest jeszcze otwarte: dlaczego i kiedy będzie. */
+@Composable
+private fun NoStudy(data: LearningOverviewDto) {
+    if (data.trainings.isEmpty()) return NoTraining()
+    LearningCard {
+        Lead("Nauka jest jeszcze zamknięta")
+        data.trainings.forEach { t ->
+            val why = when {
+                t.total == 0 -> "nie ma jeszcze pytań dla Twojej roli."
+                t.test.status == "open" -> "otworzy się, gdy dokończysz test."
+                else -> "otworzy się po teście."
             }
-            Lead(if (e.multi) "Poprawne odpowiedzi" else "Poprawna odpowiedź")
-            e.options.forEach { o ->
-                val right = o.id in e.correct
-                OptionRow(o, viewModel, mark = if (right) Green600 else null, note = "poprawna".takeIf { right })
-            }
+            Muted("${t.nodeName}: $why")
         }
     }
-    val cards = e.cards.mapIndexed { i, c -> cardSlide(c, gated, viewModel, open.takeIf { i == 0 && !choice }) }
-    return listOf(question) + listOf(options).filter { choice } + cards
 }
 
 @Composable
-private fun Finish(set: LearningReadingSetDto, result: LearningOverviewDto?, waiting: Int, viewModel: LearningViewModel) = Column(
-    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+private fun Finish(
+    shown: Boolean,
+    result: LearningOverviewDto?,
+    waiting: Int,
+    viewModel: LearningViewModel,
+    onAgain: () -> Unit,
 ) {
-    if (result == null) {
-        LearningCard {
-            Lead(if (waiting > 0) "Zapisuję naukę" else "Sprawdzam postęp")
-            Muted("Bez internetu nauka zostaje na telefonie i zapisze się sama po powrocie połączenia.")
+    LaunchedEffect(shown) { if (shown) viewModel.finishStudy() }
+    val unlocked = result?.trainings?.any { !it.free && it.test.status == "retest" } == true
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+    ) {
+        Text("To wszystkie pytania", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (waiting > 0) Muted("Bez internetu nauka zostaje na telefonie i zapisze się sama po powrocie połączenia.")
+        if (unlocked) {
+            Text("Test jest odblokowany.", style = MaterialTheme.typography.bodyLarge)
+            Button(onClick = { viewModel.closeStudy(LearningView.TEST) }, modifier = Modifier.fillMaxWidth()) { Text("Zrób test") }
+        }
+        if (unlocked) {
             OutlinedButton(onClick = { viewModel.closeStudy() }, modifier = Modifier.fillMaxWidth()) { Text("Zamknij") }
+        } else {
+            Button(onClick = { viewModel.closeStudy() }, modifier = Modifier.fillMaxWidth()) { Text("Zamknij") }
         }
-        return@Column
-    }
-    val t = result.trainings.firstOrNull { it.nodeId == set.nodeId }
-    if (t == null) {
-        val more = result.reminders.count
-        Lead("Przypomnienia przeczytane")
-        Muted(if (more > 0) "Na dziś ${plural(more, "zostało", "zostały", "zostało")} jeszcze ${questions(more)}." else "Na dziś to wszystko.")
-        Button(onClick = { viewModel.closeStudy() }, modifier = Modifier.fillMaxWidth()) { Text("Wróć do nauki") }
-        return@Column
-    }
-    val all = t.modulesRead == t.modules.size
-    val unlocked = t.test.status == "retest"
-    Muted(t.nodeName)
-    Text(
-        "${t.modulesRead} z ${t.modules.size}",
-        fontSize = 56.sp,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    Lead(if (all) "Cała nauka przeczytana" else "${set.title} przeczytany")
-    if (unlocked) Text("Test jest odblokowany.", style = MaterialTheme.typography.bodyLarge)
-    if (t.test.status == "failed") Muted("Test odblokuje się po przeczytaniu wszystkich modułów.")
-    if (all) {
-        LearningCard {
-            Text("Kiedy wrócą pytania", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Muted("Dobrze w teście: za 6 miesięcy.")
-            Muted("Źle w teście: po 1, 3, 7, 30 i 90 dniach, potem co 6 miesięcy.")
-        }
-    }
-    if (unlocked) {
-        Button(onClick = { viewModel.closeStudy(LearningView.TEST) }, modifier = Modifier.fillMaxWidth()) { Text("Zrób test") }
-        OutlinedButton(onClick = { viewModel.closeStudy() }, modifier = Modifier.fillMaxWidth()) { Text("Później") }
-    } else {
-        Button(onClick = { viewModel.closeStudy() }, modifier = Modifier.fillMaxWidth()) { Text("Wróć do nauki") }
+        OutlinedButton(onClick = onAgain, modifier = Modifier.fillMaxWidth()) { Text("Od początku") }
     }
 }

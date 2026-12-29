@@ -220,7 +220,7 @@ private fun testText(a: LearningTrainingDto): String = when {
 }
 
 private fun nextText(a: LearningTrainingDto): String? = when (a.test.status) {
-    "failed" -> "po nauce (${a.modulesRead} z ${a.modules.size})"
+    "failed" -> "po nauce (${a.read} z ${a.total})"
     "retest" -> "odblokowany"
     else -> a.test.nextOn?.let { (if (a.test.ordered) "zlecony, do " else "do ") + dayText(it) }
 }

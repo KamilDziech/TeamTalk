@@ -30,9 +30,6 @@ data class LearningTestStateDto(
 )
 
 @Serializable
-data class LearningModuleDto(val total: Int = 0, val read: Int = 0)
-
-@Serializable
 data class LearningTrainingDto(
     val id: String = "",
     val nodeId: String = "",
@@ -42,15 +39,12 @@ data class LearningTrainingDto(
     val total: Int = 0,
     /** Przeczytane w nauce od ostatniego testu. */
     val read: Int = 0,
-    val modules: List<LearningModuleDto> = emptyList(),
     /** Nauka otwarta. */
     val learning: Boolean = false,
-    /** Szkolenie bez nauki: po niezdanym teście można podejść od razu. */
-    val testOnly: Boolean = false,
+    /** Nauka nie czeka na test, a niezdany test można od razu powtórzyć. */
+    val free: Boolean = false,
     val test: LearningTestStateDto = LearningTestStateDto(),
-) {
-    val modulesRead: Int get() = modules.count { it.read == it.total }
-}
+)
 
 @Serializable
 data class LearningPermitDto(
@@ -145,12 +139,16 @@ data class LearningReviewDto(
 @Serializable
 data class LearningOptionDto(val id: String = "", val text: String = "", val photo: String? = null)
 
-/** Treść pytania — ta sama w teście, w nauce i w historii. */
-interface LearningQuestion {
+/** Zdjęcie nad pytaniem albo znak zapytania. */
+interface LearningPicture {
     val photo: String?
 
     /** Zdjęcie zdradzałoby odpowiedź, w jego miejscu jest znak zapytania. */
     val photoMark: Boolean
+}
+
+/** Treść pytania w teście i w historii. */
+interface LearningQuestion : LearningPicture {
     val prompt: String
 
     /** open | choice | order (rozsypanka) */
@@ -161,33 +159,26 @@ interface LearningQuestion {
     val options: List<LearningOptionDto>
 }
 
-/** Pytanie z odpowiedzią do przeczytania. */
+/** Pytanie w nauce; wariantów odpowiedzi tu nie ma, odpowiedź pada w wyjaśnieniu. */
 @Serializable
-data class LearningReadingEntryDto(
+data class LearningStudyEntryDto(
     val itemId: String = "",
+    val nodeId: String = "",
     val nodeName: String = "",
     override val photo: String? = null,
     override val photoMark: Boolean = false,
-    override val prompt: String = "",
-    override val kind: String = "open",
-    override val multi: Boolean = false,
-    override val options: List<LearningOptionDto> = emptyList(),
+    val prompt: String = "",
     val changeNote: String? = null,
     val read: Boolean = false,
-    /** Wynik z testu; null = nie było w teście albo czeka na ocenę. */
-    val known: Boolean? = null,
-    val correct: List<String> = emptyList(),
+    /** Przypomnienie na dziś. */
+    val due: Boolean = false,
+    /** Plansze wyjaśnienia, zawsze co najmniej jedna. */
     val cards: List<LearningCardDto> = emptyList(),
-) : LearningQuestion
+) : LearningPicture
 
-/** Moduł nauki albo przypomnienia (`nodeId = null`). */
+/** Cała nauka jedną taśmą: przeczytane, a za nimi nieprzeczytane. */
 @Serializable
-data class LearningReadingSetDto(
-    val title: String = "",
-    val nodeId: String? = null,
-    val nodeName: String? = null,
-    val entries: List<LearningReadingEntryDto> = emptyList(),
-)
+data class LearningStudyDto(val entries: List<LearningStudyEntryDto> = emptyList())
 
 @Serializable
 data class LearningHistoryRowDto(
@@ -230,7 +221,7 @@ data class LearningTestStepDto(
     val waiting: Int = 0,
     /** Odpowiedzi, które sprawdza technolog. */
     val reviewing: Int = 0,
-    val testOnly: Boolean = false,
+    val free: Boolean = false,
     /** Ten test niezdany, ale liczy się wcześniejszy zdany. */
     val stillPassed: Boolean = false,
     val correct: Int? = null,
