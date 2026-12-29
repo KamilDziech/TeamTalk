@@ -294,12 +294,12 @@ val HOME_MODULES: List<HomeModule> = listOf(
             "M9.4 20.4a2.6 2.6 0 0 1 5.2 0",
         ),
     ),
-    // Nauka (e-learning v3): codzienna paczka pytań i „Moje poziomy". Klucz
+    // Szkolenie: test, nauka, ranking i „Moje poziomy". Klucz
     // „training" zostaje, bo pod nim telefony pamiętają kolejność kafelków.
     HomeModule(
         key = "training",
-        label = "Nauka",
-        desc = "Codzienna paczka pytań, powtórki i poziomy",
+        label = "Szkolenie",
+        desc = "Test, nauka i ranking",
         color = Color(0xFF5EEAD4),
         icon = moduleIcon(
             "M12 4.2 2.8 8.4 12 12.6l9.2-4.2z",

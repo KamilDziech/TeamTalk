@@ -7,19 +7,22 @@ import com.ekotak.teamtalk.data.remote.dto.LearningAnswerRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningAppealRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningAssignRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningAssignmentsDto
-import com.ekotak.teamtalk.data.remote.dto.LearningBatchDto
+import com.ekotak.teamtalk.data.remote.dto.LearningOrderTestRequest
+import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
+import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
+import com.ekotak.teamtalk.data.remote.dto.LearningReadRequest
+import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
+import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTestNextRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStartRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStepDto
-import com.ekotak.teamtalk.data.remote.dto.LearningTodayDto
 import com.ekotak.teamtalk.data.sync.LearningSyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,7 +34,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,10 +44,9 @@ class LearningRejectedException(message: String) : Exception(message)
 class LearningOfflineException(message: String) : IOException(message)
 
 /**
- * NAUKA na telefonie. Odpowiedź trafia do pliku ZANIM pójdzie do serwera
- * i znika z niego dopiero po jego odpowiedzi. Wysyła ją ekran, a gdy sieci nie
- * ma — [com.ekotak.teamtalk.worker.LearningSyncWorker]; oba idą przez jeden
- * zamek i ten sam `clientKey`, więc nic nie zapisze się dwa razy.
+ * SZKOLENIE na telefonie. Przeczytane pytanie trafia do pliku ZANIM pójdzie do
+ * serwera i znika z niego dopiero po jego odpowiedzi. Wysyła je ekran, a gdy sieci
+ * nie ma, [com.ekotak.teamtalk.worker.LearningSyncWorker]; oba idą przez jeden zamek.
  */
 @Singleton
 class LearningRepository @Inject constructor(
@@ -62,76 +63,94 @@ class LearningRepository @Inject constructor(
     private val _saved = MutableStateFlow(LearningSaved())
     val saved: StateFlow<LearningSaved> = _saved.asStateFlow()
 
-    /** Oceny, które wróciły z serwera od uruchomienia aplikacji (klucz: pytanie w paczce). */
-    private val _sent = MutableStateFlow<Map<String, LearningAnswerDto>>(emptyMap())
-    val sent: StateFlow<Map<String, LearningAnswerDto>> = _sent.asStateFlow()
-
     /** Wczytuje plik bieżącej osoby (po zmianie konta — innej). */
     suspend fun open() = fileLock.withLock { userId() }
 
-    suspend fun today(): LearningTodayDto {
-        val fresh = call { api.getLearningToday() }
-        save { it.copy(today = fresh) }
+    suspend fun overview(): LearningOverviewDto {
+        val fresh = call { api.getLearningOverview() }
+        save { it.copy(overview = fresh) }
         return fresh
     }
 
-    /** Zaczyna paczkę albo wraca do otwartej. */
-    suspend fun startBatch(): LearningBatchDto = remember(call { api.startLearningBatch() })
-
-    suspend fun batch(id: String): LearningBatchDto = remember(call { api.getLearningBatch(id) })
-
-    private suspend fun remember(batch: LearningBatchDto): LearningBatchDto {
-        save { it.copy(batch = batch) }
-        return batch
+    /** Moduł z serwera, a bez zasięgu ten zapisany na telefonie. */
+    suspend fun set(key: String): LearningReadingSetDto {
+        val fresh = try {
+            call {
+                if (key == REMINDERS) api.getLearningReminders() else api.getLearningModule(key.substringBefore('/'), key.substringAfter('/').toInt())
+            }
+        } catch (e: LearningOfflineException) {
+            open()
+            return _saved.value.sets[key] ?: throw e
+        }
+        save { it.copy(sets = it.sets + (key to fresh)) }
+        return fresh
     }
+
+    /** Zapisuje przeczytanie na telefonie i od razu liczy je w postępie; wysyła je [flush] albo robotnik. */
+    suspend fun read(key: String, itemId: String) {
+        save { s ->
+            val fresh = s.sets[key]?.entries?.any { it.itemId == itemId && !it.read } == true
+            s.copy(
+                reads = s.reads.filterNot { it.itemId == itemId } + QueuedRead(itemId, System.currentTimeMillis()),
+                sets = s.sets.mapValues { (k, set) ->
+                    if (k != key) set else set.copy(entries = set.entries.map { if (it.itemId == itemId) it.copy(read = true) else it })
+                },
+                overview = if (fresh) s.overview?.counted(key) else s.overview,
+            )
+        }
+        // Robotnik zamówiony od razu: wyśle naukę także, gdy system zamknie aplikację.
+        scheduler.scheduleSync()
+    }
+
+    private fun LearningOverviewDto.counted(key: String): LearningOverviewDto {
+        if (key == REMINDERS) return copy(reminders = reminders.copy(count = (reminders.count - 1).coerceAtLeast(0)))
+        val nodeId = key.substringBefore('/')
+        val index = key.substringAfter('/').toInt() - 1
+        return copy(
+            trainings = trainings.map { t ->
+                if (t.nodeId != nodeId) t else t.copy(
+                    read = (t.read + 1).coerceAtMost(t.total),
+                    modules = t.modules.mapIndexed { i, m -> if (i == index) m.copy(read = (m.read + 1).coerceAtMost(m.total)) else m },
+                )
+            },
+        )
+    }
+
+    suspend fun ranking(nodeId: String?): LearningRankingDto = call { api.getLearningRanking(nodeId) }
 
     // ── Test: tylko z połączeniem, bo czasu i otwartego pytania pilnuje serwer ──
 
     suspend fun startTest(nodeId: String): String = call { api.startLearningTest(LearningTestStartRequest(nodeId)) }.id
 
-    suspend fun nextTest(id: String, openKey: String): LearningTestStepDto =
-        call { api.nextLearningTest(id, LearningTestNextRequest(openKey)) }
+    suspend fun nextTest(id: String, openKey: String): LearningTestStepDto {
+        val step = call { api.nextLearningTest(id, LearningTestNextRequest(openKey)) }
+        // Po teście nauka liczy się od nowa, więc zapisane moduły są nieaktualne.
+        if (step.finished) save { it.copy(sets = emptyMap()) }
+        return step
+    }
+
+    suspend fun results(testId: String): List<LearningResultDto> = call { api.getLearningResults(testId) }
 
     suspend fun answerTest(id: String, answer: LearningAnswerRequest) {
         call { api.answerLearning(id, answer) }
     }
 
-    /** Zapisuje odpowiedź na telefonie; wysyła ją [flush] albo robotnik. */
-    suspend fun submit(batchId: String, entryId: String, mode: String, text: String, choice: List<String>) {
-        val answer = QueuedAnswer(batchId, entryId, UUID.randomUUID().toString(), mode, text, choice)
-        save { s -> s.copy(queue = s.queue.filterNot { it.entryId == entryId } + answer) }
-        // Robotnik zamówiony od razu: wyśle odpowiedź także, gdy system zamknie aplikację.
-        scheduler.scheduleSync()
-    }
-
-    /** Wysyła zaległe odpowiedzi po kolei; `true` = kolejka pusta. */
+    /** Wysyła zaległe przeczytania po kolei; `true` = kolejka pusta. */
     suspend fun flush(): Boolean = sendLock.withLock {
         open()
-        for (q in _saved.value.queue) {
+        for (q in _saved.value.reads) {
             try {
-                val res = call {
-                    api.answerLearning(q.batchId, LearningAnswerRequest(q.entryId, q.clientKey, q.mode, q.text, q.choice))
-                }
-                _sent.update { it + (q.entryId to res.answer) }
-                save { s ->
-                    s.copy(
-                        queue = s.queue.filterNot { it.clientKey == q.clientKey },
-                        // Zapisana paczka zna już tę odpowiedź: po restarcie bez zasięgu nie zapytamy drugi raz.
-                        batch = s.batch?.copy(
-                            entries = s.batch.entries.map { if (it.id == q.entryId) it.copy(answer = res.answer) else it },
-                        ),
-                    )
-                }
-            } catch (e: LearningRejectedException) {
-                save { s -> s.copy(queue = s.queue.filterNot { it.clientKey == q.clientKey }, notice = e.message) }
+                val ago = ((System.currentTimeMillis() - q.at) / 1000).coerceAtLeast(0)
+                call { api.readLearning(LearningReadRequest(q.itemId, ago)) }
+            } catch (_: LearningRejectedException) {
+                // Pytanie wycofano albo szkolenie odpięto: nie ma czego zapisywać.
             } catch (_: LearningOfflineException) {
                 return@withLock false
             }
+            save { s -> s.copy(reads = s.reads - q) }
         }
-        _saved.value.queue.isEmpty()
+        _saved.value.reads.isEmpty()
     }
-
-    suspend fun clearNotice() = save { it.copy(notice = null) }
 
     suspend fun history(before: String?): List<LearningHistoryRowDto> = call { api.getLearningHistory(before) }
 
@@ -144,6 +163,11 @@ class LearningRepository @Inject constructor(
         call { api.assignLearning(LearningAssignRequest(userIds, nodeId, dueDate)) }
 
     suspend fun unassign(id: String): LearningAssignmentsDto = call { api.unassignLearning(id) }
+
+    suspend fun orderTest(id: String, dueDate: String?): LearningAssignmentsDto =
+        call { api.orderLearningTest(id, LearningOrderTestRequest(dueDate)) }
+
+    suspend fun cancelTest(id: String): LearningAssignmentsDto = call { api.cancelLearningTest(id) }
 
     /** Zdjęcie do pytania; raz pobrane zostaje w pamięci podręcznej na czas bez zasięgu. */
     suspend fun photo(key: String): File? = withContext(Dispatchers.IO) {
@@ -177,7 +201,6 @@ class LearningRepository @Inject constructor(
         val user = session.session.first()?.userId
         if (user != loadedFor) {
             _saved.value = user?.let { store.read(it) } ?: LearningSaved()
-            _sent.value = emptyMap()
             loadedFor = user
         }
         return user
@@ -204,4 +227,10 @@ class LearningRepository @Inject constructor(
             else -> m.jsonPrimitive.contentOrNull
         }
     }.getOrNull()
+
+    companion object {
+        const val REMINDERS = "reminders"
+
+        fun moduleKey(nodeId: String, no: Int) = "$nodeId/$no"
+    }
 }

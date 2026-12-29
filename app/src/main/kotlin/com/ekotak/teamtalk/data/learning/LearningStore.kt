@@ -1,8 +1,8 @@
 package com.ekotak.teamtalk.data.learning
 
 import android.content.Context
-import com.ekotak.teamtalk.data.remote.dto.LearningBatchDto
-import com.ekotak.teamtalk.data.remote.dto.LearningTodayDto
+import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
+import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,32 +12,24 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Odpowiedź czekająca na wysłanie. `clientKey` nie zmienia się przy ponawianiu. */
+/** Przeczytane pytanie czekające na wysłanie; [at] = chwila przeczytania (ms). */
 @Serializable
-data class QueuedAnswer(
-    val batchId: String,
-    val entryId: String,
-    val clientKey: String,
-    val mode: String,
-    val text: String,
-    val choice: List<String> = emptyList(),
-)
+data class QueuedRead(val itemId: String, val at: Long)
 
-/** Wszystko, co Nauka trzyma na telefonie dla jednej osoby. */
+/** Wszystko, co Szkolenie trzyma na telefonie dla jednej osoby. */
 @Serializable
 data class LearningSaved(
-    val queue: List<QueuedAnswer> = emptyList(),
-    /** Powód, dla którego serwer odrzucił zapisaną odpowiedź — do pokazania przy wejściu. */
-    val notice: String? = null,
-    /** Ostatni stan z serwera: pozwala dokończyć paczkę bez zasięgu. */
-    val today: LearningTodayDto? = null,
-    val batch: LearningBatchDto? = null,
+    val reads: List<QueuedRead> = emptyList(),
+    /** Ostatni stan z serwera: pozwala czytać naukę bez zasięgu. */
+    val overview: LearningOverviewDto? = null,
+    /** Otwierane już moduły, klucz z [LearningRepository.moduleKey]. */
+    val sets: Map<String, LearningReadingSetDto> = emptyMap(),
 )
 
 /**
  * Jeden plik JSON na osobę, a nie tabela Room: stan jest mały, czyta się go
  * i zapisuje w całości, a numer migracji bazy nie koliduje z innymi modułami.
- * Id osoby w nazwie pilnuje, by po zmianie konta nikt nie wysłał cudzej odpowiedzi.
+ * Id osoby w nazwie pilnuje, by po zmianie konta nikt nie wysłał cudzej nauki.
  */
 @Singleton
 class LearningStore @Inject constructor(
@@ -58,7 +50,7 @@ class LearningStore @Inject constructor(
         tmp.writeText(json.encodeToString(LearningSaved.serializer(), saved))
         if (!tmp.renameTo(target)) {
             target.delete()
-            if (!tmp.renameTo(target)) throw java.io.IOException("Nie udało się zapisać odpowiedzi na telefonie.")
+            if (!tmp.renameTo(target)) throw java.io.IOException("Nie udało się zapisać nauki na telefonie.")
         }
     }
 

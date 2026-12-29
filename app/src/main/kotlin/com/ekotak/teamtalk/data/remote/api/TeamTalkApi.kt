@@ -1349,23 +1349,29 @@ interface TeamTalkApi {
     @POST("api/projects")
     suspend fun createDealProject(@Body body: DealProjectCreateDto): ProjectDto
 
-    // ── Nauka (e-learning v3): codzienna paczka, historia, przypisania działów ──
+    // ── Szkolenie: test, nauka, ranking, przypisania ──
     // Trasy `my/*` ma każda rola (`training.view`). Pytania i kolejkę zgłoszeń
     // prowadzi technolog w panelu.
 
-    @GET("api/learning/my/today")
-    suspend fun getLearningToday(): LearningTodayDto
+    @GET("api/learning/my/overview")
+    suspend fun getLearningOverview(): LearningOverviewDto
 
-    /** Nowa paczka albo już otwarta; 409 = na dziś wszystko. */
-    @POST("api/learning/my/batches")
-    suspend fun startLearningBatch(): LearningBatchDto
+    /** Moduł nauki, numerowany od 1. */
+    @GET("api/learning/my/modules/{nodeId}/{no}")
+    suspend fun getLearningModule(@Path("nodeId") nodeId: String, @Path("no") no: Int): LearningReadingSetDto
 
-    @GET("api/learning/my/batches/{id}")
-    suspend fun getLearningBatch(@Path("id") id: String): LearningBatchDto
+    @GET("api/learning/my/reminders")
+    suspend fun getLearningReminders(): LearningReadingSetDto
+
+    @POST("api/learning/my/readings")
+    suspend fun readLearning(@Body body: LearningReadRequest): LearningOkDto
+
+    @GET("api/learning/ranking")
+    suspend fun getLearningRanking(@Query("nodeId") nodeId: String?): LearningRankingDto
 
     /** Ponowienie z tym samym `clientKey` oddaje pierwszą odpowiedź. */
-    @POST("api/learning/my/batches/{id}/answers")
-    suspend fun answerLearning(@Path("id") batchId: String, @Body body: LearningAnswerRequest): LearningAnswerResultDto
+    @POST("api/learning/my/tests/{id}/answers")
+    suspend fun answerLearning(@Path("id") testId: String, @Body body: LearningAnswerRequest): LearningAnswerResultDto
 
     /** Zaczyna test działu albo wraca do przerwanego. */
     @POST("api/learning/my/tests")
@@ -1374,6 +1380,10 @@ interface TeamTalkApi {
     /** Bieżące pytanie albo wynik; odpowiedź idzie przez `answerLearning`. */
     @POST("api/learning/my/tests/{id}/next")
     suspend fun nextLearningTest(@Path("id") id: String, @Body body: LearningTestNextRequest): LearningTestStepDto
+
+    /** Wszystkie odpowiedzi z ukończonego testu razem z wzorcowymi. */
+    @GET("api/learning/my/tests/{id}/results")
+    suspend fun getLearningResults(@Path("id") id: String): List<LearningResultDto>
 
     @GET("api/learning/my/history")
     suspend fun getLearningHistory(@Query("before") before: String?): List<LearningHistoryRowDto>
@@ -1395,6 +1405,13 @@ interface TeamTalkApi {
 
     @DELETE("api/learning/assignments/{id}")
     suspend fun unassignLearning(@Path("id") id: String): LearningAssignmentsDto
+
+    /** Zleca ponowny test po zdanym. */
+    @POST("api/learning/assignments/{id}/test")
+    suspend fun orderLearningTest(@Path("id") id: String, @Body body: LearningOrderTestRequest): LearningAssignmentsDto
+
+    @DELETE("api/learning/assignments/{id}/test")
+    suspend fun cancelLearningTest(@Path("id") id: String): LearningAssignmentsDto
 
     /**
      * „Moje poziomy" — wymogi i stan zalogowanego w domenach umiejętności.

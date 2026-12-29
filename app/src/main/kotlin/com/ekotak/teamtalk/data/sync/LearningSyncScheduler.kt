@@ -11,7 +11,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Zleca wysłanie odpowiedzi z Nauki po powrocie sieci. */
+/** Zleca wysłanie przeczytanej nauki po powrocie sieci. */
 @Singleton
 class LearningSyncScheduler @Inject constructor(
     @ApplicationContext private val context: Context,

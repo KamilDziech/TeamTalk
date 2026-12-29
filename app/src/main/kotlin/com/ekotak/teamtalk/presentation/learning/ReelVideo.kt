@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +31,8 @@ import com.ekotak.teamtalk.BuildConfig
  * w nagłówku, bez dodatkowej biblioteki odtwarzacza.
  */
 @Composable
-fun ReelVideo(reelId: String, headers: suspend () -> Map<String, String>) {
+fun ReelVideo(reelId: String, headers: suspend () -> Map<String, String>, onEnd: () -> Unit) {
+    val ended by rememberUpdatedState(onEnd)
     val auth by produceState<Map<String, String>?>(null) { value = headers() }
     var view by remember(reelId) { mutableStateOf<VideoView?>(null) }
     var ready by remember(reelId) { mutableStateOf(false) }
@@ -59,8 +61,16 @@ fun ReelVideo(reelId: String, headers: suspend () -> Map<String, String>) {
                             ready = true
                             if (playing) start()
                         }
-                        setOnCompletionListener { playing = false }
-                        setOnErrorListener { _, _, _ -> failed = true; true }
+                        setOnCompletionListener {
+                            playing = false
+                            ended()
+                        }
+                        setOnErrorListener { _, _, _ ->
+                            failed = true
+                            // Uszkodzony film nie może zablokować nauki.
+                            ended()
+                            true
+                        }
                         val url = "${BuildConfig.API_BASE_URL.trimEnd('/')}/api/learning/my/reels/$reelId/video"
                         setVideoURI(Uri.parse(url), h)
                         view = this

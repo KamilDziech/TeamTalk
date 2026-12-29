@@ -3,63 +3,101 @@ package com.ekotak.teamtalk.data.remote.dto
 import kotlinx.serialization.Serializable
 
 /**
- * NAUKA — e-learning v3 (`/api/learning`). Kształty 1:1 z panelem
- * (`web/src/app/app/learning/types.ts`); te same klasy leżą w pliku kolejki
- * na telefonie, stąd wszystko jest serializowalne w obie strony.
+ * SZKOLENIE: test, nauka, ranking i zespół (`/api/learning`). Kształty 1:1 z panelem
+ * (`web/src/app/app/learning/types.ts`); część z nich leży w pliku na telefonie,
+ * stąd wszystko jest serializowalne w obie strony.
  */
-/** Test na wejściu do działu: wszystkie pytania dla roli, zdany od 90%. */
 @Serializable
 data class LearningTestStateDto(
-    /** todo | open | grading | passed | failed (trwa nauka) | retest (można podejść drugi raz) */
+    /**
+     * todo | open | grading | passed | repeat (zdany, pora na powtórkę) |
+     * failed (zablokowany do końca nauki) | retest (można podejść znowu)
+     */
     val status: String = "todo",
     val id: String? = null,
     val answered: Int = 0,
     val total: Int = 0,
     val correct: Int? = null,
-    /** Ilu pytaniom brakuje dobrej odpowiedzi w nauce do kolejnego testu. */
-    val left: Int = 0,
+    val percent: Int? = null,
+    val finishedOn: String? = null,
+    val nextOn: String? = null,
+    /** Ponowny test zlecił przełożony. */
+    val ordered: Boolean = false,
 )
 
 @Serializable
-data class LearningProgressDto(
+data class LearningModuleDto(val total: Int = 0, val read: Int = 0)
+
+@Serializable
+data class LearningTrainingDto(
     val id: String = "",
     val nodeId: String = "",
     val nodeName: String = "",
     /** Dzień `RRRR-MM-DD` albo brak terminu. */
     val dueDate: String? = null,
     val total: Int = 0,
-    val seen: Int = 0,
-    val known: Int = 0,
-    /** Każde pytanie co najmniej dwa razy pod rząd dobrze. */
-    val completed: Boolean = false,
+    /** Przeczytane w nauce od ostatniego testu. */
+    val read: Int = 0,
+    val modules: List<LearningModuleDto> = emptyList(),
+    /** Nauka otwarta. */
+    val learning: Boolean = false,
+    /** Szkolenie bez nauki: po niezdanym teście można podejść od razu. */
+    val testOnly: Boolean = false,
     val test: LearningTestStateDto = LearningTestStateDto(),
+) {
+    val modulesRead: Int get() = modules.count { it.read == it.total }
+}
+
+@Serializable
+data class LearningPermitDto(
+    val nodeId: String = "",
+    val nodeName: String = "",
+    val grantedOn: String = "",
+    val passedOn: String = "",
+    val percent: Int = 0,
 )
 
 @Serializable
-data class LearningOpenBatchDto(val id: String = "", val total: Int = 0, val answered: Int = 0)
+data class LearningRemindersDto(val count: Int = 0, val trainings: Int = 0)
 
 @Serializable
-data class LearningTodayDto(
+data class LearningRankDto(val nodeName: String = "", val place: Int = 0, val of: Int = 0)
+
+@Serializable
+data class LearningOverviewDto(
     val day: String = "",
-    val workday: Boolean = true,
-    val onLeave: Boolean = false,
-    val openBatch: LearningOpenBatchDto? = null,
-    val doneToday: Int = 0,
-    val nextSize: Int = 0,
-    /** Powtórki przed terminem, gdy na dziś nie ma już nic. */
-    val earlySize: Int = 0,
-    val overdue: Int = 0,
-    val fresh: Int = 0,
-    val changed: Int = 0,
-    val nextWeek: Int = 0,
-    val streak: Int = 0,
-    val assignments: List<LearningProgressDto> = emptyList(),
+    val reminders: LearningRemindersDto = LearningRemindersDto(),
+    val trainings: List<LearningTrainingDto> = emptyList(),
+    val permits: List<LearningPermitDto> = emptyList(),
+    val rank: LearningRankDto? = null,
+)
+
+@Serializable
+data class LearningRankTrainingDto(val id: String = "", val name: String = "")
+
+@Serializable
+data class LearningRankRowDto(
+    val userId: String = "",
+    val me: Boolean = false,
+    val name: String = "",
+    val percent: Int = 0,
+    val speed: Int = 0,
+    val attempts: List<Int> = emptyList(),
+    val points: Int = 0,
+    val place: Int = 0,
+)
+
+@Serializable
+data class LearningRankingDto(
+    val trainings: List<LearningRankTrainingDto> = emptyList(),
+    val nodeId: String? = null,
+    val rows: List<LearningRankRowDto> = emptyList(),
 )
 
 @Serializable
 data class LearningAnswerDto(
     val id: String = "",
-    /** text | voice | choice | skip */
+    /** text | voice | choice | order | skip */
     val mode: String = "text",
     val text: String = "",
     val choice: List<String> = emptyList(),
@@ -93,7 +131,7 @@ data class LearningCardDto(
 data class LearningReviewDto(
     val modelAnswer: String = "",
     val cards: List<LearningCardDto> = emptyList(),
-    /** Id poprawnych odpowiedzi w pytaniu wyboru. */
+    /** Id poprawnych odpowiedzi; w rozsypance prawidłowa kolejność. */
     val correct: List<String> = emptyList(),
     val changeNote: String? = null,
     val disqualifier: String? = null,
@@ -103,12 +141,15 @@ data class LearningReviewDto(
 @Serializable
 data class LearningOptionDto(val id: String = "", val text: String = "", val photo: String? = null)
 
-/** Treść pytania — ta sama w teście, w paczce i na pierwszej karcie odpowiedzi. */
+/** Treść pytania — ta sama w teście, w nauce i w historii. */
 interface LearningQuestion {
     val photo: String?
+
+    /** Zdjęcie zdradzałoby odpowiedź, w jego miejscu jest znak zapytania. */
+    val photoMark: Boolean
     val prompt: String
 
-    /** open | choice */
+    /** open | choice | order (rozsypanka) */
     val kind: String
 
     /** Kilka poprawnych odpowiedzi. */
@@ -116,29 +157,32 @@ interface LearningQuestion {
     val options: List<LearningOptionDto>
 }
 
+/** Pytanie z odpowiedzią do przeczytania. */
 @Serializable
-data class LearningEntryDto(
-    val id: String = "",
+data class LearningReadingEntryDto(
+    val itemId: String = "",
     val nodeName: String = "",
-    val changed: Boolean = false,
-    val repeat: Boolean = false,
     override val photo: String? = null,
+    override val photoMark: Boolean = false,
     override val prompt: String = "",
     override val kind: String = "open",
     override val multi: Boolean = false,
     override val options: List<LearningOptionDto> = emptyList(),
-    val answer: LearningAnswerDto? = null,
-    val review: LearningReviewDto? = null,
+    val changeNote: String? = null,
+    val read: Boolean = false,
+    /** Wynik z testu; null = nie było w teście albo czeka na ocenę. */
+    val known: Boolean? = null,
+    val correct: List<String> = emptyList(),
+    val cards: List<LearningCardDto> = emptyList(),
 ) : LearningQuestion
 
+/** Moduł nauki albo przypomnienia (`nodeId = null`). */
 @Serializable
-data class LearningBatchDto(
-    val id: String = "",
-    val kind: String = "daily",
-    /** open | done | expired */
-    val status: String = "open",
-    val day: String = "",
-    val entries: List<LearningEntryDto> = emptyList(),
+data class LearningReadingSetDto(
+    val title: String = "",
+    val nodeId: String? = null,
+    val nodeName: String? = null,
+    val entries: List<LearningReadingEntryDto> = emptyList(),
 )
 
 @Serializable
@@ -148,6 +192,7 @@ data class LearningHistoryRowDto(
     val nodeName: String = "",
     val retired: Boolean = false,
     override val photo: String? = null,
+    override val photoMark: Boolean = false,
     override val prompt: String = "",
     override val kind: String = "open",
     override val multi: Boolean = false,
@@ -160,6 +205,7 @@ data class LearningHistoryRowDto(
 data class LearningTestQuestionDto(
     val entryId: String = "",
     override val photo: String? = null,
+    override val photoMark: Boolean = false,
     override val prompt: String = "",
     override val kind: String = "open",
     override val multi: Boolean = false,
@@ -176,10 +222,34 @@ data class LearningTestStepDto(
     val total: Int = 0,
     val answered: Int = 0,
     val finished: Boolean = false,
+    /** Odpowiedzi, które ocenia jeszcze AI. */
+    val waiting: Int = 0,
+    /** Odpowiedzi, które sprawdza technolog. */
+    val reviewing: Int = 0,
+    val testOnly: Boolean = false,
     val correct: Int? = null,
     val passed: Boolean? = null,
+    val percent: Int? = null,
+    /** Punkty za szybkość, 0–20. */
+    val speed: Int? = null,
+    val points: Int? = null,
     val question: LearningTestQuestionDto? = null,
 )
+
+/** Odpowiedź z ukończonego testu razem z wzorcową. */
+@Serializable
+data class LearningResultDto(
+    val no: Int = 0,
+    override val photo: String? = null,
+    override val photoMark: Boolean = false,
+    override val prompt: String = "",
+    override val kind: String = "open",
+    override val multi: Boolean = false,
+    override val options: List<LearningOptionDto> = emptyList(),
+    val answer: LearningAnswerDto = LearningAnswerDto(),
+    val correct: List<String> = emptyList(),
+    val modelAnswer: String = "",
+) : LearningQuestion
 
 @Serializable
 data class LearningIdDto(val id: String = "")
@@ -204,6 +274,16 @@ data class LearningAnswerRequest(
 @Serializable
 data class LearningAnswerResultDto(val answer: LearningAnswerDto = LearningAnswerDto(), val finished: Boolean = false)
 
+/** `agoSec` zamiast godziny: zegar telefonu może się mylić. */
+@Serializable
+data class LearningReadRequest(val itemId: String, val agoSec: Long)
+
+@Serializable
+data class LearningOkDto(val ok: Boolean = true)
+
+@Serializable
+data class LearningOrderTestRequest(val dueDate: String?)
+
 @Serializable
 data class LearningAppealRequest(val reason: String?)
 
@@ -212,7 +292,8 @@ data class LearningPersonDto(
     val id: String = "",
     val name: String = "",
     val role: String = "",
-    val assignments: List<LearningProgressDto> = emptyList(),
+    val assignments: List<LearningTrainingDto> = emptyList(),
+    val permits: List<LearningPermitDto> = emptyList(),
 )
 
 @Serializable

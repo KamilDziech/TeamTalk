@@ -10,11 +10,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
 
-/**
- * Wysyła odpowiedzi z Nauki zapisane bez zasięgu. Odrzucone przez serwer
- * (paczka z wczoraj, wycofane pytanie) zostawiają powód, który Nauka pokaże
- * przy następnym wejściu.
- */
+/** Wysyła naukę przeczytaną bez zasięgu. */
 @HiltWorker
 class LearningSyncWorker @AssistedInject constructor(
     @Assisted context: Context,

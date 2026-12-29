@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,18 +40,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ekotak.teamtalk.data.remote.dto.LearningAnswerDto
-import com.ekotak.teamtalk.data.remote.dto.LearningProgressDto
-import com.ekotak.teamtalk.data.remote.dto.LearningTestStateDto
+import com.ekotak.teamtalk.data.remote.dto.LearningQuestion
 import com.ekotak.teamtalk.presentation.theme.EkotakGreen
 import com.ekotak.teamtalk.presentation.theme.Red600
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 fun plural(n: Int, one: String, few: String, many: String): String = when {
     n == 1 -> one
@@ -105,62 +109,12 @@ fun Note(text: String, color: Color = MaterialTheme.colorScheme.outline) {
     }
 }
 
-/** Postęp działu: pełny kolor = opanowane, blady = w nauce. */
 @Composable
-fun ProgressRow(p: LearningProgressDto, today: String, trailing: @Composable () -> Unit = {}) {
-    val late = p.dueDate != null && today.isNotEmpty() && p.dueDate < today && p.known < p.total
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                p.nodeName,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            if (p.completed) Tag("Zaliczone", EkotakGreen)
-            p.dueDate?.let {
-                Text(
-                    (if (late) "po terminie " else "do ") + dayText(it),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (late) Red600 else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            trailing()
-        }
-        Bar(
-            known = if (p.total == 0) 0f else p.known.toFloat() / p.total,
-            seen = if (p.total == 0) 0f else p.seen.toFloat() / p.total,
-        )
-        Muted(
-            if (p.total == 0) {
-                "Ten dział nie ma jeszcze pytań dla tej roli."
-            } else {
-                "Opanowane ${p.known} z ${p.total}, w nauce ${p.seen - p.known}"
-            },
-        )
-        if (p.total > 0) Muted(testText(p.test))
-    }
-}
-
-private fun testText(t: LearningTestStateDto): String {
-    val score = "${t.correct ?: 0} z ${t.total}"
-    return when (t.status) {
-        "todo" -> "Test niezrobiony."
-        "open" -> "Test w trakcie, ${t.answered} z ${t.total}."
-        "grading" -> "Test czeka na ocenę."
-        "passed" -> "Test zdany, $score."
-        "retest" -> "Test niezdany, $score. Można ponowić."
-        else -> "Test niezdany, $score. Do ponowienia brakuje dobrej odpowiedzi na ${t.left} " +
-            plural(t.left, "pytanie", "pytania", "pytań") + "."
-    }
-}
-
-@Composable
-fun Bar(known: Float, seen: Float = 0f) {
+fun Bar(value: Int, max: Int, color: Color = MaterialTheme.colorScheme.primary) {
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(99.dp)).background(track)) {
-        Box(Modifier.fillMaxWidth(seen.coerceIn(0f, 1f)).fillMaxHeight().background(EkotakGreen.copy(alpha = 0.35f)))
-        Box(Modifier.fillMaxWidth(known.coerceIn(0f, 1f)).fillMaxHeight().background(EkotakGreen))
+        val part = if (max == 0) 0f else value.toFloat() / max
+        Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).fillMaxHeight().background(color))
     }
 }
 
@@ -207,6 +161,41 @@ fun OptionPhoto(key: String, load: suspend (String) -> File?) = LoadedPhoto(key,
         contentScale = ContentScale.Fit,
         modifier = Modifier.heightIn(max = 180.dp).clip(RoundedCornerShape(8.dp)),
     )
+}
+
+/** Zdjęcie albo znak zapytania; bez zdjęcia odpowiedzi są zaraz pod pytaniem. */
+@Composable
+fun QuestionPicture(question: LearningQuestion, load: suspend (String) -> File?) {
+    val photo = question.photo
+    if (photo != null) return QuestionPhoto(photo, load)
+    if (!question.photoMark) return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth().height(176.dp).semantics { contentDescription = "Znak zapytania zamiast zdjęcia" },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                Icons.Filled.QuestionMark,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(92.dp),
+            )
+        }
+    }
+}
+
+/** Kilka odpowiedzi jako lista; rozsypanka z numerami. */
+@Composable
+fun OptionTexts(question: LearningQuestion, ids: List<String>, load: suspend (String) -> File?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ids.forEachIndexed { i, id ->
+            val option = question.options.firstOrNull { it.id == id } ?: return@forEachIndexed
+            option.photo?.let { OptionPhoto(it, load) }
+            val mark = if (question.kind == "order") "${i + 1}. " else if (ids.size > 1) "• " else ""
+            if (option.text.isNotEmpty()) Text(mark + option.text, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
 }
 
 /** Zdjęcie do pytania; dotknięcie otwiera je na pełnym ekranie. */

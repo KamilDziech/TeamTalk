@@ -438,7 +438,7 @@ private fun MainScreen(
                 ProjectDetailScreen(onNavigateBack = { navController.popBackStack() })
             }
 
-            // ── Nauka (codzienna paczka pytań) ─────────────────────────────────
+            // ── Szkolenie (test, nauka, ranking) ───────────────────────────────
             composable("training") {
                 LearningScreen(onNavigateBack = { navController.popBackStack() })
             }
