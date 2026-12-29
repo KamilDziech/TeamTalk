@@ -12,6 +12,7 @@ import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
 import com.ekotak.teamtalk.data.remote.dto.LearningReadRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningReadingSetDto
+import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTestNextRequest
@@ -151,6 +152,8 @@ class LearningRepository @Inject constructor(
         }
         _saved.value.reads.isEmpty()
     }
+
+    suspend fun finishedTests(): List<LearningFinishedTestDto> = call { api.getLearningTests() }
 
     suspend fun history(before: String?): List<LearningHistoryRowDto> = call { api.getLearningHistory(before) }
 

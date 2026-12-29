@@ -205,13 +205,14 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
     val passed = step.passed
     if (passed == null) {
         LearningCard {
+            step.outcome?.let { Tag(if (it) "Zaliczony" else "Niezaliczony", if (it) Green600 else Red600) }
             Lead(if (step.waiting > 0) "Test skończony, trwa ocena" else "Test skończony, sprawdza technolog")
             Muted(
                 if (step.waiting > 0) {
                     "Wynik pojawi się tutaj, zwykle po kilku sekundach. Możesz zamknąć ekran i wrócić później."
                 } else {
                     "Do decyzji technologa: ${step.reviewing} ${plural(step.reviewing, "odpowiedź", "odpowiedzi", "odpowiedzi")}. " +
-                        "Potem zobaczysz wynik w Teście."
+                        "Potem zobaczysz dokładny wynik."
                 },
             )
         }
@@ -226,7 +227,7 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
         Lead(if (passed) "Test zdany" else "Test niezdany")
         Muted(
             "${step.correct ?: 0} z ${step.total} poprawnych." +
-                if (passed) "" else " Do zaliczenia potrzeba ${(step.total * 9 + 9) / 10}.",
+                if (passed) "" else " Do zaliczenia potrzeba ${(step.total * PASS_PERCENT + 99) / 100}.",
         )
     }
     if (passed) {

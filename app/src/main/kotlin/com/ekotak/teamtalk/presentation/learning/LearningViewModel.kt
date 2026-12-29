@@ -10,6 +10,7 @@ import com.ekotak.teamtalk.data.mapper.toDomain
 import com.ekotak.teamtalk.data.remote.api.TeamTalkApi
 import com.ekotak.teamtalk.data.remote.dto.LearningAnswerRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningAssignmentsDto
+import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningQuestion
@@ -99,6 +100,7 @@ class LearningViewModel @Inject constructor(
         val ranking: LearningRankingDto? = null,
         val rankingError: String? = null,
         // ── historia ──
+        val finished: List<LearningFinishedTestDto> = emptyList(),
         val history: List<LearningHistoryRowDto>? = null,
         val historyMore: Boolean = false,
         val historyBusy: Boolean = false,
@@ -329,7 +331,7 @@ class LearningViewModel @Inject constructor(
     }
 
     /** Pytanie otwarte w chwili wyjścia serwer policzy jako błędne. */
-    fun closeTest(view: LearningView = LearningView.TEST) {
+    fun closeTest(view: LearningView = if (_state.value.view == LearningView.HISTORY) LearningView.HISTORY else LearningView.TEST) {
         stopListening()
         testClock?.cancel()
         testRetry = null
@@ -463,18 +465,20 @@ class LearningViewModel @Inject constructor(
         _state.update { it.copy(historyBusy = true) }
         val before = if (reset) null else _state.value.history?.lastOrNull()?.at
         val r = guarded { repository.history(before) }
+        val finished = if (reset) guarded { repository.finishedTests() } else null
         _state.update { s ->
             val page = r.getOrNull()
             s.copy(
                 historyBusy = false,
                 refreshing = false,
+                finished = finished?.getOrNull() ?: s.finished,
                 history = when {
                     page == null -> s.history
                     reset -> page
                     else -> (s.history.orEmpty() + page).distinctBy { it.id }
                 },
                 historyMore = page?.let { it.size >= HISTORY_PAGE } ?: s.historyMore,
-                message = r.exceptionOrNull()?.message ?: s.message,
+                message = (r.exceptionOrNull() ?: finished?.exceptionOrNull())?.message ?: s.message,
             )
         }
     }

@@ -19,9 +19,13 @@ data class LearningTestStateDto(
     val total: Int = 0,
     val correct: Int? = null,
     val percent: Int? = null,
+    /** Zdany czy nie; znane także przed końcem ocen, gdy reszta już tego nie zmieni. */
+    val outcome: Boolean? = null,
+    /** Odpowiedzi czekające na ocenę. */
+    val ungraded: Int = 0,
     val finishedOn: String? = null,
     val nextOn: String? = null,
-    /** Ponowny test zlecił przełożony. */
+    /** Ponowny test zlecił zarząd. */
     val ordered: Boolean = false,
 )
 
@@ -229,11 +233,27 @@ data class LearningTestStepDto(
     val testOnly: Boolean = false,
     val correct: Int? = null,
     val passed: Boolean? = null,
+    /** Rozstrzygnięcie znane przed końcem ocen. */
+    val outcome: Boolean? = null,
     val percent: Int? = null,
     /** Punkty za szybkość, 0–20. */
     val speed: Int? = null,
     val points: Int? = null,
     val question: LearningTestQuestionDto? = null,
+)
+
+/** Ukończony test w historii: jeden zbiorczy wynik. */
+@Serializable
+data class LearningFinishedTestDto(
+    val id: String = "",
+    val nodeId: String? = null,
+    val nodeName: String = "",
+    val finishedAt: String? = null,
+    val total: Int = 0,
+    val correct: Int? = null,
+    val percent: Int? = null,
+    val outcome: Boolean? = null,
+    val ungraded: Int = 0,
 )
 
 /** Odpowiedź z ukończonego testu razem z wzorcową. */

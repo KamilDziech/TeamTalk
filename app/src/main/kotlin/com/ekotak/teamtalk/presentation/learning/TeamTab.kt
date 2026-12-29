@@ -40,7 +40,7 @@ import java.time.ZoneOffset
 
 private fun people(n: Int) = "$n ${plural(n, "osobie", "osobom", "osobom")}"
 
-/** Szkolenia zespołu: przełożony widzi swoich ludzi, zarząd wszystkich. */
+/** Szkolenia zespołu: tylko dla zarządu. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TeamTab(team: LearningAssignmentsDto, busy: Boolean, viewModel: LearningViewModel) {
@@ -209,7 +209,11 @@ private fun testText(a: LearningTrainingDto): String = when {
     a.total == 0 -> "brak pytań dla tej roli"
     a.test.status == "todo" -> "niezrobiony"
     a.test.status == "open" -> "w trakcie, ${a.test.answered} z ${a.test.total}"
-    a.test.status == "grading" -> "czeka na ocenę"
+    a.test.status == "grading" -> when (a.test.outcome) {
+        null -> "czeka na ocenę"
+        true -> "zdany, trwa ocena"
+        false -> "niezdany, trwa ocena"
+    }
     a.test.status == "failed" -> "niezdany, ${a.test.percent}%, zablokowany"
     a.test.status == "retest" -> "niezdany, ${a.test.percent}%"
     else -> "zdany, ${a.test.percent}%"

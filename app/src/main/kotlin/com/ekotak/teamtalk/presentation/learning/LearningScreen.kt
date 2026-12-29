@@ -59,6 +59,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ekotak.teamtalk.data.learning.LearningRepository
+import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningPermitDto
@@ -73,6 +74,9 @@ import com.ekotak.teamtalk.presentation.theme.Red600
 
 /** Tyle pytań ma moduł nauki (jak `MODULE_SIZE` w API). */
 const val MODULE_SIZE = 20
+
+/** Od ilu procent test jest zdany (jak `TEST_PASS_RATIO` w API). */
+const val PASS_PERCENT = 80
 
 fun questions(n: Int) = "$n ${plural(n, "pytanie", "pytania", "pytań")}"
 
@@ -187,7 +191,7 @@ private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, on
         ModuleCard(
             LearningView.TEST,
             Icons.Outlined.AssignmentTurnedIn,
-            "Od 90% dostajesz uprawnienie.",
+            "Od $PASS_PERCENT% dostajesz uprawnienie.",
             if (tests > 0) "$tests ${plural(tests, "test", "testy", "testów")} do zrobienia" else "Nie masz testu do zrobienia",
             onOpen,
         )
@@ -267,7 +271,7 @@ private fun ModuleCard(view: LearningView, icon: ImageVector, text: String, stat
 @Composable
 private fun NoTraining() = LearningCard {
     Lead("Nie masz jeszcze przypisanego szkolenia")
-    Muted("Szkolenie przypisuje przełożony albo zarząd. Potem pojawi się tu test, a po nim nauka.")
+    Muted("Szkolenie przypisuje zarząd. Potem pojawi się tu test, a po nim nauka.")
 }
 
 // ── Test ─────────────────────────────────────────────────────────────────────
@@ -294,14 +298,14 @@ private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResul
             when (test.status) {
                 "open" -> "Test w toku. Zostało ${questions(test.total - test.answered)}."
                 "retest" -> if (t.testOnly) {
-                    "Ostatni test niezdany${test.percent?.let { ": $it%" }.orEmpty()}. Możesz zacząć od nowa: ${questions(t.total)}, zdajesz od 90%."
+                    "Ostatni test niezdany${test.percent?.let { ": $it%" }.orEmpty()}. Możesz zacząć od nowa: ${questions(t.total)}, zdajesz od $PASS_PERCENT%."
                 } else {
-                    "Cała nauka przeczytana, test jest odblokowany. ${questions(t.total)}, zdajesz od 90%."
+                    "Cała nauka przeczytana, test jest odblokowany. ${questions(t.total)}, zdajesz od $PASS_PERCENT%."
                 }
-                "repeat" -> (if (test.ordered) "Przełożony zlecił ponowny test" else "Pora powtórzyć test") +
+                "repeat" -> (if (test.ordered) "Zarząd zlecił ponowny test" else "Pora powtórzyć test") +
                     ", termin ${test.nextOn?.let(::dayText) ?: "dowolny"}. " +
                     "Poprzedni wynik: ${test.percent}% (${test.finishedOn?.let(::dayText).orEmpty()})."
-                else -> "${questions(t.total)}. Zdajesz od 90%."
+                else -> "${questions(t.total)}. Zdajesz od $PASS_PERCENT%."
             },
         )
         t.dueDate?.takeIf { test.status == "todo" }?.let { due ->
@@ -341,7 +345,7 @@ private fun ClosedTest(t: LearningTrainingDto, onResults: () -> Unit, onStudy: (
     Lead(t.nodeName)
     when {
         t.total == 0 && test.status != "passed" -> Muted("To szkolenie nie ma jeszcze pytań dla Twojej roli.")
-        test.status == "grading" -> Muted("Test skończony, czeka na ocenę.")
+        test.status == "grading" -> Muted(gradingText(test.outcome, test.ungraded))
         test.status == "failed" -> {
             Text(
                 "Zablokowany. Niezdany: ${test.correct} z ${test.total} (${test.percent}%). Test odblokuje się po przeczytaniu całej nauki.",
@@ -484,7 +488,7 @@ private fun RankRow(r: LearningRankRowDto) {
 // ── Uprawnienia i historia ───────────────────────────────────────────────────
 
 private fun LazyListScope.permitItems(permits: List<LearningPermitDto>) {
-    if (permits.isEmpty()) item { Muted("Nie masz jeszcze uprawnień. Dostaniesz je za test zdany na co najmniej 90%.") }
+    if (permits.isEmpty()) item { Muted("Nie masz jeszcze uprawnień. Dostaniesz je za test zdany na co najmniej $PASS_PERCENT%.") }
     items(permits, key = { it.nodeId }) { p ->
         LearningCard {
             Text(p.nodeName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -500,6 +504,34 @@ private fun HistoryAnswer(r: LearningHistoryRowDto, viewModel: LearningViewModel
     AnswerReel(r, viewModel, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
 }
 
+/** Dlaczego ukończony test nie ma jeszcze ostatecznego wyniku. */
+private fun gradingText(outcome: Boolean?, ungraded: Int): String {
+    val verdict = when (outcome) {
+        null -> "Test skończony."
+        true -> "Test zaliczony."
+        false -> "Test niezaliczony."
+    }
+    return "$verdict Do sprawdzenia przez AI lub technologa: $ungraded ${plural(ungraded, "odpowiedź", "odpowiedzi", "odpowiedzi")}. " +
+        "Potem zobaczysz dokładny wynik."
+}
+
+@Composable
+private fun FinishedTest(t: LearningFinishedTestDto, onOpen: () -> Unit) = Box(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    LearningCard {
+        Lead(t.nodeName)
+        when (t.outcome) {
+            null -> Tag("Trwa ocena")
+            true -> Tag("Zaliczone", Green600)
+            false -> Tag("Niezaliczone", Red600)
+        }
+        t.finishedAt?.let { Muted(formatDateTime(it).orEmpty()) }
+        Muted(
+            if (t.correct != null) "${t.correct} z ${t.total} poprawnych (${t.percent}%)"
+            else "Do sprawdzenia: ${t.ungraded} z ${t.total} odpowiedzi",
+        )
+    }
+}
+
 private fun LazyListScope.historyItems(state: LearningViewModel.UiState, viewModel: LearningViewModel) {
     val rows = state.history
     if (rows == null) {
@@ -507,6 +539,10 @@ private fun LazyListScope.historyItems(state: LearningViewModel.UiState, viewMod
         return
     }
     if (rows.isEmpty()) item { Muted("Nie masz jeszcze ukończonego testu.") }
+    items(state.finished, key = { "test-${it.id}" }) { t ->
+        FinishedTest(t) { viewModel.openResults(t.id, t.nodeId.orEmpty()) }
+    }
+    if (rows.isNotEmpty()) item { Text("Pojedyncze odpowiedzi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
     items(rows, key = { it.id }) { r ->
         Box(Modifier.fillMaxWidth().clickable { viewModel.openRow(r.id) }) {
             LearningCard {

@@ -1377,6 +1377,10 @@ interface TeamTalkApi {
     @POST("api/learning/my/tests")
     suspend fun startLearningTest(@Body body: LearningTestStartRequest): LearningIdDto
 
+    /** Ukończone testy ze zbiorczym wynikiem. */
+    @GET("api/learning/my/tests")
+    suspend fun getLearningTests(): List<LearningFinishedTestDto>
+
     /** Bieżące pytanie albo wynik; odpowiedź idzie przez `answerLearning`. */
     @POST("api/learning/my/tests/{id}/next")
     suspend fun nextLearningTest(@Path("id") id: String, @Body body: LearningTestNextRequest): LearningTestStepDto
@@ -1396,7 +1400,7 @@ interface TeamTalkApi {
     @GET("api/learning/my/photos/{key}")
     suspend fun downloadLearningPhoto(@Path("key") key: String): ResponseBody
 
-    /** Przełożony widzi swoich ludzi, zarząd wszystkich; inni dostają `canAssign = false`. */
+    /** Tylko zarząd; inni dostają `canAssign = false`. */
     @GET("api/learning/assignments")
     suspend fun getLearningAssignments(): LearningAssignmentsDto
 
