@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -182,6 +183,38 @@ fun QuestionPicture(question: LearningPicture, load: suspend (String) -> File?) 
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(92.dp),
             )
+        }
+    }
+}
+
+/** Odpowiedź wzorcowa: wiersz zaczynający się od „•” to punkt z wcięciem, reszta to zwykły tekst. */
+@Composable
+fun ModelText(text: String, style: TextStyle) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Zwykłe wiersze zostają w jednym akapicie, żeby nie rozjechały się odstępami punktów.
+        val plain = StringBuilder()
+        val blocks = buildList {
+            text.trim().lines().forEach { line ->
+                if (!line.startsWith("•")) {
+                    if (plain.isNotEmpty()) plain.append('\n')
+                    plain.append(line)
+                    return@forEach
+                }
+                if (plain.isNotEmpty()) add(false to plain.toString())
+                plain.clear()
+                line.drop(1).trim().takeIf { it.isNotEmpty() }?.let { add(true to it) }
+            }
+            if (plain.isNotEmpty()) add(false to plain.toString())
+        }
+        blocks.forEach { (bullet, line) ->
+            if (bullet) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("•", style = style, color = EkotakGreen, fontWeight = FontWeight.Bold)
+                    Text(line, style = style)
+                }
+            } else {
+                Text(line, style = style)
+            }
         }
     }
 }

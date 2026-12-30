@@ -279,7 +279,7 @@ private fun ResultRow(row: LearningResultDto, viewModel: LearningViewModel) = Le
     row.heard?.let { Labeled("Usłyszany fragment") { Text("„$it”", style = MaterialTheme.typography.bodyLarge) } }
     Labeled("Odpowiedź wzorcowa") {
         if (row.kind == "open") {
-            Text(row.modelAnswer, style = MaterialTheme.typography.bodyLarge)
+            ModelText(row.modelAnswer, MaterialTheme.typography.bodyLarge)
         } else {
             OptionTexts(row, row.correct, viewModel::photo)
         }

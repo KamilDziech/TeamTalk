@@ -218,7 +218,14 @@ private fun StudyTop(title: String, counter: String?, onRestart: (() -> Unit)? =
 private fun slidesOf(e: LearningStudyEntryDto, viewModel: LearningViewModel): List<ReelSlide> {
     val question = ReelSlide("question") {
         CenterSlide {
-            Text(e.prompt, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            val style = if (e.options.isEmpty()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+            Text(e.prompt, style = style, fontWeight = FontWeight.Bold)
+            if (e.options.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Muted(if (e.multi) "Kilka odpowiedzi jest prawidłowych" else "Jedna odpowiedź jest prawidłowa")
+                    e.options.forEach { OptionRow(it, viewModel) }
+                }
+            }
             e.changeNote?.let { Note("Co się zmieniło: $it") }
         }
     }
