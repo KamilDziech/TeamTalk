@@ -1381,6 +1381,19 @@ interface TeamTalkApi {
     @POST("api/learning/my/tests/{id}/next")
     suspend fun nextLearningTest(@Path("id") id: String, @Body body: LearningTestNextRequest): LearningTestStepDto
 
+    /** Fragment dźwięku z testu; serwer sprawdza go i nie zapisuje. */
+    @Multipart
+    @POST("api/learning/my/tests/{id}/listen")
+    suspend fun listenLearning(
+        @Path("id") id: String,
+        @Part entryId: MultipartBody.Part,
+        @Part file: MultipartBody.Part,
+    ): LearningHeardDto
+
+    /** Odebrane połączenie: pytanie pojawi się później. */
+    @POST("api/learning/my/tests/{id}/call")
+    suspend fun pauseLearningForCall(@Path("id") id: String, @Body body: LearningTestEntryRequest): LearningCallPauseDto
+
     /** Wszystkie odpowiedzi z ukończonego testu razem z wzorcowymi. */
     @GET("api/learning/my/tests/{id}/results")
     suspend fun getLearningResults(@Path("id") id: String): List<LearningResultDto>

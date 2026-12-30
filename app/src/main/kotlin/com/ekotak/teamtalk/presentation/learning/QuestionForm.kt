@@ -110,6 +110,9 @@ fun QuestionForm(
             Text(if (state.busy) "Zapisuję…" else "Zatwierdź")
         }
     }
+    OutlinedButton(onClick = viewModel::pauseTest, enabled = enabled && state.ready, modifier = Modifier.fillMaxWidth()) {
+        Text("Wstrzymaj")
+    }
 }
 
 @Composable

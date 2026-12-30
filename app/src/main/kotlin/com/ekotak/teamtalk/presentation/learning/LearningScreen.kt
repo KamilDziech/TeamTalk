@@ -1,5 +1,8 @@
 package com.ekotak.teamtalk.presentation.learning
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -77,6 +80,20 @@ fun questions(n: Int) = "$n ${plural(n, "pytanie", "pytania", "pytań")}"
 
 private val ACTIVE = setOf("todo", "open", "retest", "repeat")
 private fun canTest(t: LearningTrainingDto) = t.total > 0 && t.test.status in ACTIVE
+
+/** Test do zrobienia albo nowe pytania do dokończenia. */
+private fun hasTest(t: LearningTrainingDto) = canTest(t) || t.test.extra > 0
+
+/** Czas testu, np. „1 h 12 min" albo „12 min 5 s". */
+fun timeText(sec: Int): String {
+    val h = sec / 3600
+    val m = sec % 3600 / 60
+    return when {
+        h > 0 -> "$h h $m min"
+        m > 0 -> "$m min ${sec % 60} s"
+        else -> "$sec s"
+    }
+}
 
 /** SZKOLENIE: Test, Nauka i Ranking, a pod nimi uprawnienia, historia, poziomy i zespół. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,7 +197,7 @@ private fun Accent(view: LearningView, content: @Composable () -> Unit) {
 
 private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, onOpen: (LearningView) -> Unit) {
     if (data.trainings.isEmpty()) item { NoTraining() }
-    val tests = data.trainings.count(::canTest)
+    val tests = data.trainings.count(::hasTest)
     val due = data.reminders.count
     val left = data.trainings.filter { it.learning }.sumOf { it.total - it.read }
     item {
@@ -211,7 +228,7 @@ private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, on
         ModuleCard(
             LearningView.RANKING,
             Icons.Outlined.EmojiEvents,
-            "Wynik testu i szybkość.",
+            "Punkty z testu, a przy remisie czas.",
             data.rank?.let { "Twoje miejsce: ${it.place} z ${it.of} (${it.nodeName})" } ?: "Pojawisz się po pierwszym teście",
             onOpen,
         )
@@ -276,23 +293,58 @@ fun NoTraining() = LearningCard {
 
 private fun LazyListScope.testItems(data: LearningOverviewDto, busy: Boolean, viewModel: LearningViewModel) {
     if (data.trainings.isEmpty()) item { NoTraining() }
-    items(data.trainings.sortedByDescending(::canTest), key = { it.id }) { t ->
+    items(data.trainings.sortedByDescending(::hasTest), key = { it.id }) { t ->
         val results = { t.test.id?.let { viewModel.openResults(it, t.nodeId) } ?: Unit }
         if (canTest(t)) {
-            TestCard(t, data.day, busy, results) { viewModel.startTest(t.nodeId) }
+            TestCard(t, data.day, busy, results) { extra -> viewModel.startTest(t.nodeId, extra) }
         } else {
-            ClosedTest(t, busy, results, { viewModel.startTest(t.nodeId) }) { viewModel.open(LearningView.STUDY) }
+            ClosedTest(t, busy, results, { extra -> viewModel.startTest(t.nodeId, extra) }) { viewModel.open(LearningView.STUDY) }
         }
     }
 }
 
-private const val TEST_RULES =
-    "Każde pytanie ma limit czasu, a szybkość liczy się do rankingu. Test możesz przerwać i dokończyć później, " +
-        "ale pytanie otwarte w chwili wyjścia liczy się jako błędne. Wynik zobaczysz na końcu."
+/** Pracownik musi wiedzieć o nasłuchu, zanim go włączy. */
+private val TEST_RULES = listOf(
+    "Każde pytanie ma limit czasu. Wynik zobaczysz na końcu.",
+    "Po wyjściu z testu do innej aplikacji to pytanie nie wraca. Liczy się zaznaczona odpowiedź, a bez zaznaczenia pytanie jest błędne.",
+    "Chcesz zrobić przerwę? Zaznacz odpowiedź i użyj przycisku „Wstrzymaj”. Potem zobaczysz następne pytanie.",
+    "Odebrane połączenie wstrzymuje test, a pytanie pojawi się później. Każde może wrócić tylko raz.",
+    "W trakcie pytań mikrofon nasłuchuje. Fragment z mową jest spisywany na naszym serwerze, a jego tekst sprawdza AI. Nagrania nie zapisujemy.",
+    "Rozmowa o pytaniu to czerwony ekran, błędne pytanie i zapis widoczny dla zarządu. Trzeci alarm kończy test wynikiem niezdanym. Nie czytaj pytań na głos.",
+).joinToString("\n\n")
+
+/** Pierwsze dotknięcie pokazuje zasady, drugie prosi o mikrofon i otwiera pytanie. */
+@Composable
+private fun StartButton(label: String, busy: Boolean, note: String? = null, onStart: () -> Unit) {
+    var sure by remember { mutableStateOf(false) }
+    var denied by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        if (granted) onStart()
+    }
+    if (sure) Note(listOfNotNull(TEST_RULES, note).joinToString("\n\n"), Orange600)
+    if (denied) Note("Bez mikrofonu testu nie można zrobić. Zezwól na niego w ustawieniach telefonu dla TeamTalka.", Red600)
+    Button(
+        onClick = { if (sure) ask.launch(Manifest.permission.RECORD_AUDIO) else sure = true },
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (busy) "Otwieram…" else if (sure) "Włącz mikrofon i pokaż pytanie" else label) }
+}
+
+/** Pytania dodane po teście: dokończenie dolicza się do poprzedniego wyniku. */
+@Composable
+private fun NewQuestions(t: LearningTrainingDto, busy: Boolean, onStart: () -> Unit) {
+    if (t.test.extra == 0) return
+    Note(
+        "Doszły nowe pytania: ${t.test.extra}. Dokończ test. Wynik i czas doliczą się do poprzednich, także w rankingu. " +
+            "Próg $PASS_PERCENT% liczymy od nowa ze wszystkich pytań, więc słaby wynik może odebrać uprawnienie.",
+        Orange600,
+    )
+    StartButton("Dokończ test", busy, onStart = onStart)
+}
 
 @Composable
-private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResults: () -> Unit, onStart: () -> Unit) {
-    var sure by remember { mutableStateOf(false) }
+private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResults: () -> Unit, onStart: (Boolean) -> Unit) {
     val test = t.test
     LearningCard {
         Lead(t.nodeName)
@@ -318,19 +370,8 @@ private fun TestCard(t: LearningTrainingDto, day: String, busy: Boolean, onResul
                 color = if (late) Red600 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (sure) {
-            Note(TEST_RULES, Orange600)
-        }
-        Button(onClick = { if (sure) onStart() else sure = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                when {
-                    busy -> "Otwieram…"
-                    sure -> "Pokaż pytanie"
-                    test.status == "open" -> "Dokończ test"
-                    else -> "Zacznij test"
-                },
-            )
-        }
+        NewQuestions(t, busy) { onStart(true) }
+        StartButton(if (test.status == "open") "Wróć do testu" else if (test.extra > 0) "Zacznij od nowa" else "Zacznij test", busy) { onStart(false) }
         if (test.status == "retest" || test.status == "repeat") {
             OutlinedButton(onClick = onResults, modifier = Modifier.fillMaxWidth()) { Text("Odpowiedzi z ostatniego testu") }
         }
@@ -342,10 +383,9 @@ private fun ClosedTest(
     t: LearningTrainingDto,
     busy: Boolean,
     onResults: () -> Unit,
-    onStart: () -> Unit,
+    onStart: (Boolean) -> Unit,
     onStudy: () -> Unit,
 ) = LearningCard {
-    var sure by remember { mutableStateOf(false) }
     val test = t.test
     Lead(t.nodeName)
     when {
@@ -370,10 +410,12 @@ private fun ClosedTest(
         }
     }
     if (test.status == "passed" && t.total > 0) {
-        if (sure) Note("$TEST_RULES Jeśli tym razem nie zdasz, zostaje poprzedni zdany wynik.", Orange600)
-        Button(onClick = { if (sure) onStart() else sure = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(if (busy) "Otwieram…" else if (sure) "Pokaż pytanie" else "Wykonaj jeszcze raz")
-        }
+        NewQuestions(t, busy) { onStart(true) }
+        StartButton(
+            "Wykonaj jeszcze raz",
+            busy,
+            "Jeśli tym razem nie zdasz, zostaje poprzednie uprawnienie. Do rankingu liczy się średnia z dwóch ostatnich testów.",
+        ) { onStart(false) }
     }
     if (test.id != null) OutlinedButton(onClick = onResults, modifier = Modifier.fillMaxWidth()) { Text("Odpowiedzi z testu") }
 }
@@ -412,8 +454,8 @@ private fun LazyListScope.rankingItems(data: LearningRankingDto?, error: String?
     items(data.rows, key = { it.userId }) { RankRow(it) }
     item {
         Muted(
-            "Wynik testu daje do 80 punktów, a szybkość dobrych odpowiedzi do 20. Liczy się średnia punktów " +
-                "z dwóch ostatnich testów, a po jednym teście punkty z tego testu.",
+            "O miejscu decydują punkty, czyli procent dobrych odpowiedzi. Przy równych punktach wyżej jest krótszy czas. " +
+                "Punkty i czas to średnia z dwóch ostatnich testów, a po jednym teście wynik tego testu.",
         )
     }
 }
@@ -439,7 +481,8 @@ private fun RankRow(r: LearningRankRowDto) {
             }
             Column(Modifier.weight(1f)) {
                 Text(r.name + if (r.me) " (Ty)" else "", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Muted("Wynik ${r.percent}%, szybkość ${r.speed} z 20")
+                Muted("Czas testu: ${timeText(r.timeSec)}")
+                Muted("Ostatni wynik: ${r.percent}%")
             }
             Text("${r.points}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }

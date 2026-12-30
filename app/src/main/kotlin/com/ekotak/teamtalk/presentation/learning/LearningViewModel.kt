@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.ekotak.teamtalk.data.audio.SpeechToText
 import com.ekotak.teamtalk.data.learning.LearningRejectedException
 import com.ekotak.teamtalk.data.learning.LearningRepository
+import com.ekotak.teamtalk.data.learning.TestListener
 import com.ekotak.teamtalk.data.mapper.toDomain
 import com.ekotak.teamtalk.data.remote.api.TeamTalkApi
 import com.ekotak.teamtalk.data.remote.dto.LearningAnswerRequest
@@ -30,8 +31,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 enum class LearningView(val title: String) {
     HOME("Szkolenie"),
@@ -55,7 +59,12 @@ class LearningViewModel @Inject constructor(
     private val repository: LearningRepository,
     private val api: TeamTalkApi,
     private val speech: SpeechToText,
+    private val listener: TestListener,
 ) : ViewModel() {
+
+    enum class Pause { USER, CALL }
+
+    data class Alarm(val count: Int, val stopped: Boolean)
 
     data class TestUi(
         val id: String,
@@ -68,6 +77,13 @@ class LearningViewModel @Inject constructor(
         /** Odpowiedzi po ukończeniu testu. */
         val results: List<LearningResultDto>? = null,
         val resultsError: String? = null,
+        /** Tylko wynik ukończonego testu: bez mikrofonu. */
+        val viewing: Boolean = false,
+        val paused: Pause? = null,
+        /** Czerwony ekran po rozmowie o pytaniu. */
+        val alarm: Alarm? = null,
+        /** Alarmy, o których pracownik już wie; null = jeszcze nie wiadomo, ile ich było. */
+        val seenAlarms: Int? = null,
     )
 
     data class StudyUi(
@@ -131,7 +147,15 @@ class LearningViewModel @Inject constructor(
     private var testRetry: (suspend () -> Unit)? = null
     private var testClock: Job? = null
 
+    /** Pracownik ma test na ekranie. Bez tego następne pytanie się nie otworzy. */
+    private val present = MutableStateFlow(true)
+
+    /** Serwer sprawdza jeden fragment naraz; w kolejce czeka tylko najnowszy. */
+    private val hearing = Mutex()
+    private var newestClip = 0
+
     init {
+        listener.onClip = { entryId, wav -> viewModelScope.launch { check(entryId, wav) } }
         viewModelScope.launch {
             repository.open()
             _state.update { it.copy(loading = repository.saved.value.overview == null) }
@@ -267,34 +291,131 @@ class LearningViewModel @Inject constructor(
         else it.copy(choice = it.choice.toMutableList().apply { add(to, removeAt(from)) })
     }
 
-    /** Wysyła odpowiedź z ekranu; pusta albo [skip] = „Nie wiem". */
-    fun send(skip: Boolean = false) {
+    /** Wysyła odpowiedź z ekranu; pusta albo [skip] = „Nie wiem". Potem [then], domyślnie następne pytanie. */
+    fun send(skip: Boolean = false, then: (suspend (String) -> Unit) = ::nextTest) {
         stopListening()
         val s = _state.value
-        if (s.busy) return
-        val question = s.question ?: return
-        val blank = skip || !s.filled
+        // Po błędzie sieci odpowiedź jest już zatwierdzona i czeka na ponowienie.
+        if (s.busy || s.test?.error != null) return
+        val answer = answerOf(s, skip) ?: return
+        sendTest(s.test?.id ?: return, answer, then)
+    }
+
+    private fun answerOf(s: UiState, skip: Boolean): LearningAnswerRequest? {
+        val question = s.test?.step?.question ?: return null
         val mode = when {
-            blank -> "skip"
+            skip || !s.filled -> "skip"
             question.kind != "open" -> question.kind
             s.spoken -> "voice"
             else -> "text"
         }
         val text = if (mode == "text" || mode == "voice") s.text.trim() else ""
         val choice = if (mode == "choice" || mode == "order") s.choice else emptyList()
-        val test = s.test ?: return
-        val entryId = test.step?.question?.entryId ?: return
-        // Po błędzie sieci odpowiedź jest już zatwierdzona i czeka na ponowienie.
-        if (test.error != null) return
-        sendTest(test.id, LearningAnswerRequest(entryId, UUID.randomUUID().toString(), mode, text, choice))
+        return LearningAnswerRequest(question.entryId, UUID.randomUUID().toString(), mode, text, choice)
     }
 
-    fun startTest(nodeId: String) {
+    /** Zapisuje zaznaczoną odpowiedź i zatrzymuje test przed następnym pytaniem. */
+    fun pauseTest() {
+        if (_state.value.ready) send { showPause(Pause.USER) }
+    }
+
+    fun resumeTest() {
+        if (_state.value.busy) return
+        if (listener.inCall()) return _state.update { it.copy(message = "Najpierw zakończ połączenie.") }
+        val id = _state.value.test?.id ?: return
+        runTest { nextTest(id) }
+    }
+
+    /** Wyjście z ekranu bez wstrzymania: liczy się zaznaczona odpowiedź, a pytanie nie wraca. */
+    fun setPresent(on: Boolean) {
+        if (present.value == on) return
+        present.value = on
+        if (!on) {
+            if (listener.callActive()) pauseForCall() else send()
+            listener.entryId = null
+            listener.stop()
+        }
+    }
+
+    /** „Przerwij" w trakcie pytania: zaznaczona odpowiedź się zapisuje, resztę można dokończyć później. */
+    fun quitTest() {
+        val s = _state.value
+        if (s.question == null || s.busy || s.test?.error != null) closeTest() else send { closeTest() }
+    }
+
+    /** Odebrane połączenie: pytanie wraca do puli, ale tylko raz. Za drugim razem liczy się zaznaczona odpowiedź. */
+    private fun pauseForCall() {
+        stopListening()
+        val s = _state.value
+        val test = s.test ?: return
+        if (s.busy || test.error != null) return
+        val answer = answerOf(s, skip = false) ?: return
+        testClock?.cancel()
+        listener.entryId = null
+        runTest {
+            if (!repository.pauseForCall(test.id, answer.entryId)) submit(test.id, answer)
+            showPause(Pause.CALL)
+        }
+    }
+
+    private fun showPause(why: Pause) {
+        testClock?.cancel()
+        listener.entryId = null
+        listener.stop()
+        _state.update {
+            it.copy(
+                test = it.test?.copy(step = it.test.step?.copy(question = null), left = null, paused = why),
+                text = "",
+                choice = emptyList(),
+                spoken = false,
+            )
+        }
+    }
+
+    // ── Nasłuch ──────────────────────────────────────────────────────────────
+
+    private suspend fun check(entryId: String, wav: ByteArray) {
+        val testId = _state.value.test?.id ?: return
+        val mine = ++newestClip
+        val heard = hearing.withLock {
+            if (mine != newestClip) return
+            // Bez sieci nasłuch nikogo nie karze.
+            guarded { repository.listen(testId, entryId, wav) }.getOrNull()
+        } ?: return
+        val test = _state.value.test
+        if (test?.id != testId || heard.alarms <= (test.seenAlarms ?: 0)) return
+        // To pytanie serwer już oblał; następne otworzy się po potwierdzeniu.
+        val over = heard.stopped || test.step?.question?.entryId == entryId
+        if (over) {
+            stopListening()
+            testClock?.cancel()
+            listener.entryId = null
+        }
+        _state.update {
+            it.copy(
+                test = it.test?.copy(
+                    alarm = Alarm(heard.alarms, heard.stopped),
+                    seenAlarms = heard.alarms,
+                    step = if (over) it.test.step?.copy(question = null) else it.test.step,
+                ),
+            )
+        }
+    }
+
+    fun closeAlarm() {
+        _state.update { it.copy(test = it.test?.copy(alarm = null)) }
+        val s = _state.value
+        val test = s.test ?: return
+        if (!s.busy && test.step?.question == null && test.paused == null) runTest { nextTest(test.id) }
+    }
+
+    /** [extra] = tylko pytania dodane po ostatnim teście. */
+    fun startTest(nodeId: String, extra: Boolean = false) {
         if (_state.value.busy) return
         testKey = UUID.randomUUID().toString()
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            val r = guarded { repository.startTest(nodeId) }
+            val r = guarded { repository.startTest(nodeId, extra) }
             val id = r.getOrNull()
             _state.update {
                 it.copy(busy = false, test = id?.let { i -> TestUi(i, nodeId) } ?: it.test, error = r.exceptionOrNull()?.message)
@@ -307,7 +428,7 @@ class LearningViewModel @Inject constructor(
     fun openResults(testId: String, nodeId: String) {
         if (_state.value.busy) return
         testKey = UUID.randomUUID().toString()
-        _state.update { it.copy(error = null, test = TestUi(testId, nodeId)) }
+        _state.update { it.copy(error = null, test = TestUi(testId, nodeId, viewing = true)) }
         runTest { nextTest(testId) }
     }
 
@@ -326,10 +447,11 @@ class LearningViewModel @Inject constructor(
         testRetry?.let(::runTest)
     }
 
-    /** Pytanie otwarte w chwili wyjścia serwer policzy jako błędne. */
     fun closeTest(view: LearningView = if (_state.value.view == LearningView.HISTORY) LearningView.HISTORY else LearningView.TEST) {
         stopListening()
         testClock?.cancel()
+        listener.entryId = null
+        listener.stop()
         testRetry = null
         _state.update { it.copy(test = null, busy = false, text = "", choice = emptyList(), spoken = false) }
         open(view)
@@ -346,24 +468,49 @@ class LearningViewModel @Inject constructor(
         }
     }
 
-    private fun sendTest(id: String, answer: LearningAnswerRequest) = runTest {
+    private fun sendTest(id: String, answer: LearningAnswerRequest, then: suspend (String) -> Unit) = runTest {
         testClock?.cancel()
+        listener.entryId = null
+        submit(id, answer)
+        then(id)
+    }
+
+    private suspend fun submit(id: String, answer: LearningAnswerRequest) {
         try {
             repository.answerTest(id, answer)
         } catch (_: LearningRejectedException) {
             // Pytanie wycofane w trakcie testu: idziemy dalej.
         }
-        nextTest(id)
     }
 
     private suspend fun nextTest(id: String) {
-        val step = repository.nextTest(id, testKey)
+        val viewing = _state.value.test?.viewing == true
+        val done = _state.value.test?.step?.finished == true
+        if (!viewing && !done) {
+            // Pytanie otwiera się dopiero, gdy pracownik patrzy na test.
+            present.first { it }
+            if (listener.inCall()) return showPause(Pause.CALL)
+            if (!listener.start()) {
+                throw LearningRejectedException("Test wymaga mikrofonu. Zezwól na niego w ustawieniach telefonu albo zamknij aplikację, która go używa.")
+            }
+        }
+        val step = repository.nextTest(id, testKey, listening = !viewing)
         val before = _state.value.test
-        if (before?.id != id) return
+        if (before?.id != id) return listener.stop()
+        // Wynik nasłuchu mógł przyjść po zmianie pytania albo po zerwaniu sieci.
+        val late = before.seenAlarms != null && step.alarms > before.seenAlarms && !step.finished
+        listener.entryId = step.question?.entryId
+        if (step.finished) listener.stop()
         testClock?.cancel()
         _state.update {
             it.copy(
-                test = TestUi(id, before.nodeId, step, left = step.question?.leftSec, results = before.results),
+                test = (it.test ?: before).copy(
+                    step = step,
+                    left = step.question?.leftSec,
+                    paused = null,
+                    alarm = if (late) Alarm(step.alarms, step.stopped) else it.test?.alarm,
+                    seenAlarms = maxOf(before.seenAlarms ?: 0, step.alarms),
+                ),
                 text = "",
                 choice = emptyList(),
                 spoken = false,
@@ -382,6 +529,8 @@ class LearningViewModel @Inject constructor(
             }
             else -> null
         }
+        // Wyjście w chwili, gdy pytanie było jeszcze w drodze.
+        if (question != null && !present.value) viewModelScope.launch { send() }
     }
 
     private suspend fun awaitTestGrade(id: String) {
@@ -395,6 +544,8 @@ class LearningViewModel @Inject constructor(
             val left = ((end - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
             _state.update { it.copy(test = it.test?.copy(left = left)) }
             if (left == 0 && !_state.value.busy) return send()
+            // Połączenie odebrane z dymka, bez wychodzenia z testu.
+            if (listener.inCall() && !_state.value.busy) return pauseForCall()
             delay(250)
         }
     }
@@ -414,8 +565,17 @@ class LearningViewModel @Inject constructor(
                 _state.update { it.copy(text = text.take(MAX_ANSWER), spoken = true) }
             }
         }
-        speech.onError = { m -> _state.update { it.copy(listening = false, message = m) } }
-        speech.onDone = { _state.update { it.copy(listening = false) } }
+        speech.onError = { m ->
+            _state.update { it.copy(listening = false, message = m) }
+            listenAgain()
+        }
+        speech.onDone = {
+            _state.update { it.copy(listening = false) }
+            listenAgain()
+        }
+        // Mikrofon obsłuży naraz tylko dyktowanie albo nasłuch.
+        listener.entryId = null
+        listener.stop()
         _state.update { it.copy(listening = true) }
         speech.start(continuous = true)
     }
@@ -424,9 +584,18 @@ class LearningViewModel @Inject constructor(
         if (!_state.value.listening) return
         speech.stop()
         _state.update { it.copy(listening = false) }
+        listenAgain()
+    }
+
+    /** Po dyktowaniu nasłuch wraca do pytania na ekranie. */
+    private fun listenAgain() {
+        val entryId = _state.value.test?.step?.question?.entryId ?: return
+        if (present.value && listener.start()) listener.entryId = entryId
     }
 
     override fun onCleared() {
+        listener.onClip = null
+        listener.stop()
         if (_state.value.listening) speech.cancel()
     }
 

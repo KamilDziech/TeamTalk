@@ -27,6 +27,8 @@ data class LearningTestStateDto(
     val nextOn: String? = null,
     /** Ponowny test zlecił zarząd. */
     val ordered: Boolean = false,
+    /** Pytania dodane po teście, do dokończenia. */
+    val extra: Int = 0,
 )
 
 @Serializable
@@ -78,10 +80,12 @@ data class LearningRankRowDto(
     val userId: String = "",
     val me: Boolean = false,
     val name: String = "",
+    /** Ostatni test. */
     val percent: Int = 0,
-    val speed: Int = 0,
-    val attempts: List<Int> = emptyList(),
+    /** Średnia z dwóch ostatnich testów. */
     val points: Int = 0,
+    /** Średni czas tych samych testów. */
+    val timeSec: Int = 0,
     val place: Int = 0,
 )
 
@@ -229,9 +233,13 @@ data class LearningTestStepDto(
     /** Rozstrzygnięcie znane przed końcem ocen. */
     val outcome: Boolean? = null,
     val percent: Int? = null,
-    /** Punkty za szybkość, 0–20. */
-    val speed: Int? = null,
-    val points: Int? = null,
+    /** Łączny czas odpowiadania. */
+    val timeSec: Int? = null,
+    /** Dokończenie: same pytania dodane po teście. */
+    val extra: Boolean = false,
+    val alarms: Int = 0,
+    /** Trzeci alarm zakończył test. */
+    val stopped: Boolean = false,
     val question: LearningTestQuestionDto? = null,
 )
 
@@ -262,17 +270,45 @@ data class LearningResultDto(
     val answer: LearningAnswerDto = LearningAnswerDto(),
     val correct: List<String> = emptyList(),
     val modelAnswer: String = "",
+    /** Rozmowa usłyszana przy tym pytaniu. */
+    val heard: String? = null,
 ) : LearningQuestion
 
 @Serializable
 data class LearningIdDto(val id: String = "")
 
 @Serializable
-data class LearningTestStartRequest(val nodeId: String)
+data class LearningTestStartRequest(val nodeId: String, val extra: Boolean)
 
 /** `openKey` = jedno wejście na ekran testu; inny klucz oblewa pytanie zostawione otwarte. */
 @Serializable
-data class LearningTestNextRequest(val openKey: String)
+data class LearningTestNextRequest(val openKey: String, val listening: Boolean)
+
+@Serializable
+data class LearningTestEntryRequest(val entryId: String)
+
+/** `returned` = pytanie wróciło do puli na czas połączenia. */
+@Serializable
+data class LearningCallPauseDto(val returned: Boolean = false)
+
+@Serializable
+data class LearningHeardDto(
+    val alarm: Boolean = false,
+    /** Alarmy w tym teście. */
+    val alarms: Int = 0,
+    val stopped: Boolean = false,
+)
+
+/** Zdarzenie z testu: alarm (rozmowa o pytaniu) albo call (odebrane połączenie). */
+@Serializable
+data class LearningEventDto(
+    val id: String = "",
+    val at: String = "",
+    val kind: String = "alarm",
+    val nodeName: String = "",
+    val prompt: String = "",
+    val text: String? = null,
+)
 
 /** Bez wartości domyślnych: klient pomija pola równe domyślnym, a serwer wymaga ich wszystkich. */
 @Serializable
@@ -307,6 +343,7 @@ data class LearningPersonDto(
     val role: String = "",
     val assignments: List<LearningTrainingDto> = emptyList(),
     val permits: List<LearningPermitDto> = emptyList(),
+    val events: List<LearningEventDto> = emptyList(),
 )
 
 @Serializable

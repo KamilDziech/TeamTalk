@@ -1,6 +1,8 @@
 package com.ekotak.teamtalk.presentation.learning
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,12 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -30,9 +35,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStepDto
 import com.ekotak.teamtalk.presentation.theme.Green600
@@ -48,6 +62,24 @@ fun TestContent(state: LearningViewModel.UiState, viewModel: LearningViewModel) 
     val step = test.step
     val question = step?.question
     var leaving by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    val activity = LocalContext.current as? Activity
+    // Podzielony ekran to też wyjście z testu. Zmiana układu ekranu przelicza to od nowa.
+    val config = LocalConfiguration.current
+    val split = remember(config) { activity?.isInMultiWindowMode == true }
+    if (!test.viewing) {
+        LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            // Obrót telefonu to nie wyjście.
+            if (activity?.isChangingConfigurations != true) viewModel.setPresent(false)
+        }
+        LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.setPresent(!split) }
+        LaunchedEffect(split) { viewModel.setPresent(!split) }
+        // Wygaszony ekran zamknąłby pytanie.
+        DisposableEffect(question != null) {
+            view.keepScreenOn = question != null
+            onDispose { view.keepScreenOn = false }
+        }
+    }
     val close = { if (question != null) leaving = true else viewModel.closeTest() }
     BackHandler(onBack = close)
 
@@ -77,7 +109,23 @@ fun TestContent(state: LearningViewModel.UiState, viewModel: LearningViewModel) 
                     Note(it, Red600)
                     OutlinedButton(onClick = viewModel::retryTest, enabled = !state.busy) { Text("Spróbuj ponownie") }
                 }
-                if (step == null && test.error == null) Muted("Otwieram test…")
+                if (split && question == null) Note("Test działa tylko na pełnym ekranie. Zamknij podzielony ekran.", Red600)
+                else if (step == null && test.error == null) Muted("Otwieram test…")
+                test.paused?.let { why ->
+                    LearningCard {
+                        Lead("Test wstrzymany")
+                        Muted(
+                            if (why == LearningViewModel.Pause.CALL) {
+                                "Trwało połączenie. Po wznowieniu zobaczysz następne pytanie."
+                            } else {
+                                "Odpowiedź jest zapisana, a czas stoi. Możesz przejść do innych aplikacji. Po wznowieniu zobaczysz następne pytanie."
+                            },
+                        )
+                        Button(onClick = viewModel::resumeTest, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (state.busy) "Otwieram…" else "Wznów test")
+                        }
+                    }
+                }
                 if (step != null && question != null) {
                     QuestionForm(
                         question = question,
@@ -94,19 +142,56 @@ fun TestContent(state: LearningViewModel.UiState, viewModel: LearningViewModel) 
         }
     }
 
-    if (leaving) {
+    test.alarm?.let { AlarmScreen(it, viewModel::closeAlarm) }
+    if (leaving && question != null) {
         AlertDialog(
             onDismissRequest = { leaving = false },
             title = { Text("Przerwać test?") },
-            text = { Text("To pytanie będzie liczone jako błędne. Resztę dokończysz później.") },
+            text = { Text("To pytanie nie wróci. Zaznaczona odpowiedź się zapisze, a bez zaznaczenia pytanie będzie błędne. Resztę dokończysz później.") },
             confirmButton = {
                 TextButton(onClick = {
                     leaving = false
-                    viewModel.closeTest()
+                    viewModel.quitTest()
                 }) { Text("Przerwij") }
             },
             dismissButton = { TextButton(onClick = { leaving = false }) { Text("Wróć do testu") } },
         )
+    }
+}
+
+/** Czerwony ekran: rozmowa o pytaniu. Zamyka go tylko przycisk. */
+@Composable
+private fun AlarmScreen(alarm: LearningViewModel.Alarm, onClose: () -> Unit) = Dialog(
+    onDismissRequest = {},
+    properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0xFFB3201F)).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+    ) {
+        Text(
+            "Wykryto rozmowę o pytaniu",
+            fontSize = 30.sp,
+            lineHeight = 36.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            if (alarm.stopped) {
+                "To trzeci alarm. Test się zakończył i jest niezdany. Zdarzenie zapisano."
+            } else {
+                "Pytanie jest błędne, a zdarzenie zapisano. Alarm ${alarm.count} z 3. Trzeci kończy test."
+            },
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            onClick = onClose,
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF8C1615)),
+        ) { Text(if (alarm.stopped) "Pokaż wynik" else "Rozumiem, dalej") }
     }
 }
 
@@ -176,6 +261,7 @@ private fun Results(
 private fun ResultRow(row: LearningResultDto, viewModel: LearningViewModel) = LearningCard {
     val answer = row.answer
     val (label, color) = when {
+        row.heard != null -> "✕ Błędna: wykryto rozmowę o pytaniu" to Red600
         answer.status == "pending" -> "Czeka na ocenę" to MaterialTheme.colorScheme.onSurfaceVariant
         answer.passed == null -> "Sprawdza technolog" to MaterialTheme.colorScheme.onSurfaceVariant
         answer.passed -> "✓ Zaliczona" to Green600
@@ -190,6 +276,7 @@ private fun ResultRow(row: LearningResultDto, viewModel: LearningViewModel) = Le
             else -> OptionTexts(row, answer.choice, viewModel::photo)
         }
     }
+    row.heard?.let { Labeled("Usłyszany fragment") { Text("„$it”", style = MaterialTheme.typography.bodyLarge) } }
     Labeled("Odpowiedź wzorcowa") {
         if (row.kind == "open") {
             Text(row.modelAnswer, style = MaterialTheme.typography.bodyLarge)
@@ -197,7 +284,7 @@ private fun ResultRow(row: LearningResultDto, viewModel: LearningViewModel) = Le
             OptionTexts(row, row.correct, viewModel::photo)
         }
     }
-    AppealBox(answer, viewModel)
+    if (row.heard == null) AppealBox(answer, viewModel)
 }
 
 @Composable
@@ -219,17 +306,17 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
         return
     }
     val color = if (passed) Green600 else Red600
-    val speed = step.speed ?: 0
-    val points = step.points ?: 0
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Muted(step.nodeName)
         Text("${step.percent ?: 0}%", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = color)
         Lead(if (passed) "Test zdany" else "Test niezdany")
+        if (step.extra) Muted("Razem z wcześniejszym testem")
         Muted(
             "${step.correct ?: 0} z ${step.total} poprawnych." +
                 if (passed) "" else " Do zaliczenia potrzeba ${(step.total * PASS_PERCENT + 99) / 100}.",
         )
     }
+    if (step.stopped) Note("Nasłuch wykrył trzy rozmowy o pytaniach i zakończył test. Pozostałe pytania są błędne.", Red600)
     if (passed) {
         Note("Masz uprawnienie: ${step.nodeName}", Green600)
     } else if (step.stillPassed) {
@@ -241,9 +328,8 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
         }
     }
     LearningCard {
-        PointsRow("Wynik (do 80)", points - speed)
-        PointsRow("Szybkość (do 20)", speed)
-        PointsRow("Punkty za ten test", points)
+        PointsRow("Punkty do rankingu", "${step.percent ?: 0}")
+        step.timeSec?.let { PointsRow("Czas odpowiadania", timeText(it)) }
     }
     val study = { onClose(LearningView.STUDY) }
     val ranking = { onClose(LearningView.RANKING) }
@@ -264,7 +350,7 @@ private fun TestOutcome(step: LearningTestStepDto, busy: Boolean, onRestart: () 
 }
 
 @Composable
-private fun PointsRow(label: String, value: Int) = Row {
+private fun PointsRow(label: String, value: String) = Row {
     Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-    Text("$value", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+    Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
 }

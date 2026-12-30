@@ -30,8 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ekotak.teamtalk.data.remote.dto.LearningAssignmentsDto
+import com.ekotak.teamtalk.data.remote.dto.LearningEventDto
 import com.ekotak.teamtalk.data.remote.dto.LearningPermitDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTrainingDto
+import com.ekotak.teamtalk.presentation.crm.formatDateTime
 import com.ekotak.teamtalk.presentation.theme.Orange600
 import com.ekotak.teamtalk.presentation.theme.Red600
 import java.time.Instant
@@ -114,6 +116,7 @@ fun TeamTab(team: LearningAssignmentsDto, busy: Boolean, viewModel: LearningView
                         TextButton(enabled = !busy, onClick = { removing = p.name to a }) { Text("Odepnij") }
                     }
                 }
+                if (p.events.isNotEmpty()) Events(p.events)
                 p.permits.filter { x -> p.assignments.none { it.nodeId == x.nodeId } }.forEach {
                     Muted("${it.nodeName}: uprawnienie od ${dayText(it.grantedOn)}, szkolenie odpięte")
                 }
@@ -205,6 +208,26 @@ private fun TrainingRow(a: LearningTrainingDto, permit: LearningPermitDto?) {
     }
 }
 
+/** Co nasłuch zapisał w testach tej osoby. */
+@Composable
+private fun Events(rows: List<LearningEventDto>) {
+    var open by remember { mutableStateOf(false) }
+    val alarms = rows.count { it.kind == "alarm" }
+    TextButton(onClick = { open = !open }) {
+        Text("Alarmy nasłuchu: $alarms, połączenia: ${rows.size - alarms}", color = if (alarms > 0) Red600 else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) {
+        rows.forEach { e ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (e.kind == "alarm") "Rozmowa o pytaniu" else "Odebrane połączenie", fontWeight = FontWeight.SemiBold)
+                Muted(listOfNotNull(formatDateTime(e.at), e.nodeName).joinToString(", "))
+                Text("Pytanie: ${e.prompt}", style = MaterialTheme.typography.bodyMedium)
+                e.text?.let { Text("Usłyszano: „$it”", style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+    }
+}
+
 private fun testText(a: LearningTrainingDto): String = when {
     a.total == 0 -> "brak pytań dla tej roli"
     a.test.status == "todo" -> "niezrobiony"
@@ -215,9 +238,11 @@ private fun testText(a: LearningTrainingDto): String = when {
         false -> "niezdany, trwa ocena"
     }
     a.test.status == "failed" -> "niezdany, ${a.test.percent}%, zablokowany"
-    a.test.status == "retest" -> "niezdany, ${a.test.percent}%"
-    else -> "zdany, ${a.test.percent}%"
+    a.test.status == "retest" -> "niezdany, ${a.test.percent}%" + extraText(a)
+    else -> "zdany, ${a.test.percent}%" + extraText(a)
 }
+
+private fun extraText(a: LearningTrainingDto) = if (a.test.extra > 0) ", nowe pytania: ${a.test.extra}" else ""
 
 private fun nextText(a: LearningTrainingDto): String? = when (a.test.status) {
     "failed" -> "po nauce (${a.read} z ${a.total})"

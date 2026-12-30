@@ -12,10 +12,12 @@ import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
 import com.ekotak.teamtalk.data.remote.dto.LearningReadRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
+import com.ekotak.teamtalk.data.remote.dto.LearningHeardDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
 import com.ekotak.teamtalk.data.remote.dto.LearningStudyDto
 import com.ekotak.teamtalk.data.remote.dto.LearningStudyEntryDto
+import com.ekotak.teamtalk.data.remote.dto.LearningTestEntryRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestNextRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStartRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStepDto
@@ -33,6 +35,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
@@ -118,16 +123,29 @@ class LearningRepository @Inject constructor(
 
     // ── Test: tylko z połączeniem, bo czasu i otwartego pytania pilnuje serwer ──
 
-    suspend fun startTest(nodeId: String): String = call { api.startLearningTest(LearningTestStartRequest(nodeId)) }.id
+    suspend fun startTest(nodeId: String, extra: Boolean): String =
+        call { api.startLearningTest(LearningTestStartRequest(nodeId, extra)) }.id
 
-    suspend fun nextTest(id: String, openKey: String): LearningTestStepDto {
-        val step = call { api.nextLearningTest(id, LearningTestNextRequest(openKey)) }
+    suspend fun nextTest(id: String, openKey: String, listening: Boolean): LearningTestStepDto {
+        val step = call { api.nextLearningTest(id, LearningTestNextRequest(openKey, listening)) }
         // Po teście nauka liczy się od nowa, więc zapisana jest nieaktualna.
         if (step.finished) save { it.copy(study = null) }
         return step
     }
 
     suspend fun results(testId: String): List<LearningResultDto> = call { api.getLearningResults(testId) }
+
+    suspend fun listen(id: String, entryId: String, wav: ByteArray): LearningHeardDto = call {
+        api.listenLearning(
+            id,
+            MultipartBody.Part.createFormData("entryId", entryId),
+            MultipartBody.Part.createFormData("file", "test.wav", wav.toRequestBody("audio/wav".toMediaType())),
+        )
+    }
+
+    /** `true` = pytanie wróciło do puli; każde może wrócić tylko raz. */
+    suspend fun pauseForCall(id: String, entryId: String): Boolean =
+        call { api.pauseLearningForCall(id, LearningTestEntryRequest(entryId)) }.returned
 
     suspend fun answerTest(id: String, answer: LearningAnswerRequest) {
         call { api.answerLearning(id, answer) }
