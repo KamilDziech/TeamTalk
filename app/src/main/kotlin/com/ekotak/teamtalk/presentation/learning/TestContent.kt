@@ -192,7 +192,7 @@ private fun ResultRow(row: LearningResultDto, viewModel: LearningViewModel) = Le
     }
     Labeled("Odpowiedź wzorcowa") {
         if (row.kind == "open") {
-            Text(row.modelAnswer, style = MaterialTheme.typography.bodyLarge)
+            ModelText(row.modelAnswer, MaterialTheme.typography.bodyLarge)
         } else {
             OptionTexts(row, row.correct, viewModel::photo)
         }

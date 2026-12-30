@@ -161,13 +161,16 @@ interface LearningQuestion : LearningPicture {
     val options: List<LearningOptionDto>
 }
 
-/** Pytanie w nauce; wariantów odpowiedzi tu nie ma, odpowiedź pada na planszach. */
+/** Pytanie w nauce. Odpowiedzi do wyboru są tylko do czytania; w pozostałych pytaniach lista jest pusta. */
 @Serializable
 data class LearningStudyEntryDto(
     val itemId: String = "",
     val nodeId: String = "",
     val nodeName: String = "",
     val prompt: String = "",
+    /** Kilka poprawnych odpowiedzi. */
+    val multi: Boolean = false,
+    val options: List<LearningOptionDto> = emptyList(),
     val changeNote: String? = null,
     val read: Boolean = false,
     /** Przypomnienie na dziś. */

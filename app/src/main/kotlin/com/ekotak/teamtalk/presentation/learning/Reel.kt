@@ -178,8 +178,8 @@ private fun ModelAnswer(text: String) = Surface(
 ) {
     Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Odpowiedź wzorcowa", style = MaterialTheme.typography.bodyMedium)
-        if (text.length > 80) {
-            Text(text, style = MaterialTheme.typography.titleMedium)
+        if (text.length > 80 || '•' in text) {
+            ModelText(text, MaterialTheme.typography.titleMedium)
         } else {
             Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         }
