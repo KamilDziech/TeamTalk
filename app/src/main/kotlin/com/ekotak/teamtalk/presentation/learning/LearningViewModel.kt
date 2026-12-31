@@ -221,7 +221,7 @@ class LearningViewModel @Inject constructor(
             val entries = data?.entries.orEmpty()
             for (e in entries.drop(start) + entries.take(start)) {
                 if (_state.value.study == null) break
-                e.cards.mapNotNull { it.photo }.forEach { repository.photo(it) }
+                (listOf(e.photo) + e.cards.map { it.photo }).filterNotNull().forEach { repository.photo(it) }
             }
         }
     }

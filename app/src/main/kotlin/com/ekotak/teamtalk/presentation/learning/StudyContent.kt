@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
 /** Tyle ruchu palca w górę na zablokowanym pytaniu pokazuje podpowiedź. */
 private val PULL = 40.dp
 
-/** Nauka: pytanie, w bok wyjaśnienie, zdjęcie i odpowiedź wzorcowa, w górę następne pytanie. */
+/** Nauka: pytanie ze zdjęciem, w bok wyjaśnienie i odpowiedź wzorcowa, w górę następne pytanie. */
 @Composable
 fun StudyContent(
     study: LearningViewModel.StudyUi,
@@ -220,6 +220,8 @@ private fun slidesOf(e: LearningStudyEntryDto, viewModel: LearningViewModel): Li
         CenterSlide {
             val style = if (e.options.isEmpty()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
             Text(e.prompt, style = style, fontWeight = FontWeight.Bold)
+            // Przy odpowiedziach zdjęcie jest niższe, żeby plansza mieściła się na ekranie.
+            QuestionPicture(e, viewModel::photo, if (e.options.isEmpty()) 300.dp else 190.dp)
             if (e.options.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Muted(if (e.multi) "Kilka odpowiedzi jest prawidłowych" else "Jedna odpowiedź jest prawidłowa")

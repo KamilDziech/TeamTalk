@@ -145,7 +145,7 @@ data class LearningReviewDto(
 @Serializable
 data class LearningOptionDto(val id: String = "", val text: String = "", val photo: String? = null)
 
-/** Zdjęcie nad pytaniem albo znak zapytania. */
+/** Zdjęcie przy pytaniu albo znak zapytania. */
 interface LearningPicture {
     val photo: String?
 
@@ -171,6 +171,8 @@ data class LearningStudyEntryDto(
     val itemId: String = "",
     val nodeId: String = "",
     val nodeName: String = "",
+    override val photo: String? = null,
+    override val photoMark: Boolean = false,
     val prompt: String = "",
     /** Kilka poprawnych odpowiedzi. */
     val multi: Boolean = false,
@@ -179,9 +181,9 @@ data class LearningStudyEntryDto(
     val read: Boolean = false,
     /** Przypomnienie na dziś. */
     val due: Boolean = false,
-    /** Wyjaśnienie, zdjęcie do pytania, a na końcu zawsze odpowiedź wzorcowa. */
+    /** Wyjaśnienie, a na końcu zawsze odpowiedź wzorcowa. */
     val cards: List<LearningCardDto> = emptyList(),
-)
+) : LearningPicture
 
 /** Cała nauka jedną taśmą: przeczytane, a za nimi nieprzeczytane. */
 @Serializable
