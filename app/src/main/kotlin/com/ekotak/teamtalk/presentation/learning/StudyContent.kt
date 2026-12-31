@@ -217,19 +217,24 @@ private fun StudyTop(title: String, counter: String?, onRestart: (() -> Unit)? =
 
 private fun slidesOf(e: LearningStudyEntryDto, viewModel: LearningViewModel): List<ReelSlide> {
     val question = ReelSlide("question") {
-        CenterSlide {
-            val style = if (e.options.isEmpty()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
-            Text(e.prompt, style = style, fontWeight = FontWeight.Bold)
-            // Przy odpowiedziach zdjęcie jest niższe, żeby plansza mieściła się na ekranie.
-            QuestionPicture(e, viewModel::photo, if (e.options.isEmpty()) 300.dp else 190.dp)
-            if (e.options.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Muted(if (e.multi) "Kilka odpowiedzi jest prawidłowych" else "Jedna odpowiedź jest prawidłowa")
-                    e.options.forEach { OptionRow(it, viewModel) }
+        // Przy odpowiedziach zdjęcie jest niższe, a przy długim pytaniu kurczy się, żeby plansza mieściła się na ekranie.
+        PictureSlide(
+            maxPicture = if (e.options.isEmpty()) 300.dp else 190.dp,
+            picture = { QuestionPicture(e, viewModel::photo) },
+            above = {
+                val style = if (e.options.isEmpty()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+                Text(e.prompt, style = style, fontWeight = FontWeight.Bold)
+            },
+            below = {
+                if (e.options.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Muted(if (e.multi) "Kilka odpowiedzi jest prawidłowych" else "Jedna odpowiedź jest prawidłowa")
+                        e.options.forEach { OptionRow(it, viewModel) }
+                    }
                 }
-            }
-            e.changeNote?.let { Note("Co się zmieniło: $it") }
-        }
+                e.changeNote?.let { Note("Co się zmieniło: $it") }
+            },
+        )
     }
     return listOf(question) + e.cards.map { cardSlide(it, viewModel) }
 }

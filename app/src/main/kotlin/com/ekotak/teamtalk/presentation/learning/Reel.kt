@@ -33,9 +33,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ekotak.teamtalk.data.remote.dto.LearningCardDto
 import com.ekotak.teamtalk.presentation.theme.EkotakGreen
@@ -125,6 +127,51 @@ fun CenterSlide(content: @Composable ColumnScope.() -> Unit) = Column(
     verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
     content = content,
 )
+
+private val PICTURE_MIN = 112.dp
+private val PICTURE_GAP = 24.dp
+
+/**
+ * Plansza pytania: zdjęcie dostaje wysokość, która zostaje po tekście i odpowiedziach, od [PICTURE_MIN] do [maxPicture].
+ * Przewijanie zostaje na pytania, które nie mieszczą się nawet z najmniejszym zdjęciem.
+ */
+@Composable
+fun PictureSlide(
+    maxPicture: Dp,
+    picture: @Composable () -> Unit,
+    above: @Composable ColumnScope.() -> Unit,
+    below: @Composable ColumnScope.() -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val screen = maxHeight - 16.dp
+    Layout(
+        content = {
+            Column(verticalArrangement = Arrangement.spacedBy(PICTURE_GAP), content = above)
+            Box { picture() }
+            Column(verticalArrangement = Arrangement.spacedBy(PICTURE_GAP), content = below)
+        },
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+    ) { (top, middle, bottom), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val gap = PICTURE_GAP.roundToPx()
+        val first = top.measure(loose)
+        val last = bottom.measure(loose)
+        val gaps = if (last.height > 0) gap * 2 else gap
+        val room = (screen.roundToPx() - first.height - last.height - gaps)
+            .coerceIn(PICTURE_MIN.roundToPx(), maxPicture.roundToPx())
+        val image = middle.measure(loose.copy(maxHeight = room))
+        // Pytanie bez zdjęcia nie zostawia po nim podwójnego odstępu.
+        val parts = listOf(first, image, last).filter { it.height > 0 }
+        val total = parts.sumOf { it.height } + gap * (parts.size - 1).coerceAtLeast(0)
+        val height = maxOf(total, screen.roundToPx())
+        layout(constraints.maxWidth, height) {
+            var y = (height - total) / 2
+            parts.forEach {
+                it.placeRelative(0, y)
+                y += it.height + gap
+            }
+        }
+    }
+}
 
 @Composable
 private fun CardSlide(card: LearningCardDto, active: Boolean, viewModel: LearningViewModel) {
