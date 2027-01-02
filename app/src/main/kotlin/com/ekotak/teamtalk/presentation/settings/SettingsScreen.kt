@@ -135,7 +135,8 @@ fun SettingsScreen(
                 Text(
                     text = "Telefon służbowy. Po rozmowie aplikacja wysyła nagranie na serwer firmy, " +
                         "który zamienia je na tekst i streszcza. Ustawia to administrator " +
-                        "w panelu, w module Zespół.",
+                        "w panelu, w module Zespół. Widzi tam też, czy nagrywanie działa, " +
+                        "zgody aplikacji i wybraną kartę SIM.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )

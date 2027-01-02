@@ -711,6 +711,10 @@ interface TeamTalkApi {
         @Query("limit") limit: Int? = null,
     ): List<CallLogResponseDto>
 
+    /** Stan nagrywania na telefonie służbowym; z prywatnego serwer odpowiada 403. */
+    @PUT("api/phone-status")
+    suspend fun reportPhoneStatus(@Body request: PhoneStatusRequest): Response<Unit>
+
     // ── Voice reports ───────────────────────────────────────────────────────────
 
     @GET("api/voice-reports")

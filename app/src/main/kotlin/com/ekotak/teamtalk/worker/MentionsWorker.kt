@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.notification.NotificationHelper
+import com.ekotak.teamtalk.data.recording.PhoneStatusReporter
 import com.ekotak.teamtalk.domain.model.ChatKind
 import com.ekotak.teamtalk.domain.repository.AuthRepository
 import com.ekotak.teamtalk.domain.repository.ChatRepository
@@ -40,6 +41,7 @@ class MentionsWorker @AssistedInject constructor(
     private val sessionPreferences: SessionPreferences,
     private val notifications: NotificationHelper,
     private val authRepository: AuthRepository,
+    private val phoneStatus: PhoneStatusReporter,
 ) : CoroutineWorker(context, params) {
 
     companion object {
@@ -50,6 +52,7 @@ class MentionsWorker @AssistedInject constructor(
         sessionPreferences.token.first() ?: return Result.success()
         // Przy okazji odświeża „telefon służbowy / prywatny” bez otwierania aplikacji.
         runCatching { authRepository.getCurrentUser() }
+        phoneStatus.report()
 
         val seenAt = sessionPreferences.mentionsSeenAt.first()
         val threads = runCatching { chat.listThreads() }.getOrElse { return Result.retry() }

@@ -1,5 +1,6 @@
 package com.ekotak.teamtalk.data.repository
 
+import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
 import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.mapper.toDomain
@@ -18,6 +19,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val api: TeamTalkApi,
     private val sessionPreferences: SessionPreferences,
     private val phonePreferences: PhonePreferences,
+    private val recordingPreferences: CallRecordingPreferences,
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): Session {
@@ -46,6 +48,7 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun logout() {
         sessionPreferences.clear()
         phonePreferences.save(false)
+        recordingPreferences.clearCheck()
     }
 
     // board360 nie używa refresh tokenów — po wygaśnięciu wymagane ponowne logowanie.
