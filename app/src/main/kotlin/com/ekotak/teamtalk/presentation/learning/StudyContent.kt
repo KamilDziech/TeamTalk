@@ -38,24 +38,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningStudyEntryDto
 import com.ekotak.teamtalk.presentation.theme.Red600
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-/** Tyle ruchu palca w górę na zablokowanym pytaniu pokazuje podpowiedź. */
-private val PULL = 40.dp
 
 /** Nauka: pytanie ze zdjęciem, w bok wyjaśnienie i odpowiedź wzorcowa, w górę następne pytanie. */
 @Composable
@@ -114,24 +106,7 @@ private fun Feed(
         delay(1_600)
         hint = false
     }
-    val limit = with(LocalDensity.current) { PULL.toPx() }
-    // Ruch w górę, którego nie zużyła ani plansza, ani taśma.
-    val pull = remember(limit) {
-        object : NestedScrollConnection {
-            private var sum = 0f
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) sum = if (consumed.y != 0f) 0f else sum + available.y
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (sum < -limit && pager.currentPage < entries.size) pulled++
-                sum = 0f
-                return Velocity.Zero
-            }
-        }
-    }
+    val swipe = rememberFeedSwipe(pager) { if (pager.currentPage < entries.size) pulled++ }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -145,10 +120,12 @@ private fun Feed(
             ) { viewModel.closeStudy() }
             VerticalPager(
                 pager,
-                Modifier.weight(1f).nestedScroll(pull),
+                Modifier.weight(1f).nestedScroll(swipe.feed),
                 // Następne pytanie ma zdjęcie wczytane, zanim wjedzie na ekran.
                 beyondViewportPageCount = 1,
                 key = { entries.getOrNull(it)?.itemId ?: "koniec" },
+                flingBehavior = swipe.settle,
+                pageNestedScrollConnection = swipe.page,
             ) { page ->
                 val entry = entries.getOrNull(page)
                 val shown = pager.settledPage == page
