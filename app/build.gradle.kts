@@ -19,6 +19,9 @@ val localProps = Properties().also { props ->
 fun localProp(key: String, fallback: String): String =
     localProps.getProperty(key) ?: System.getenv(key) ?: fallback
 
+/** Numer wersji wydania: `-PappVersionCode=…`, zawsze wyższy niż poprzedni. */
+val releaseVersionCode: Int? = providers.gradleProperty("appVersionCode").orNull?.toInt()
+
 android {
     namespace = "com.ekotak.teamtalk"
     compileSdk = 34
@@ -27,12 +30,31 @@ android {
         applicationId = "com.ekotak.teamtalk"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        // Numer wydania podaje skrypt (tools\tt.ps1 release); debug zostaje przy 1.
+        versionCode = releaseVersionCode ?: 1
+        versionName = providers.gradleProperty("appVersionName").getOrElse("1.0.0")
 
         // board360 (VPS). Domyślnie środowisko testowe (dev); produkcja: https://ekotak.app
         // Nadpisz w local.properties kluczem API_BASE_URL.
         buildConfigField("String", "API_BASE_URL", "\"${localProp("API_BASE_URL", "https://dev.185.193.112.175.sslip.io")}\"")
+
+        // Firebase (push). Puste = aplikacja działa bez pusha.
+        listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID").forEach {
+            buildConfigField("String", it, "\"${localProp(it, "")}\"")
+        }
+    }
+
+    // Klucz firmowy leży poza repozytorium; ścieżkę i hasła podaje local.properties.
+    val releaseStore = localProp("RELEASE_STORE_FILE", "")
+    signingConfigs {
+        if (releaseStore.isNotBlank()) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = localProp("RELEASE_STORE_PASSWORD", "")
+                keyAlias = localProp("RELEASE_KEY_ALIAS", "teamtalk")
+                keyPassword = localProp("RELEASE_STORE_PASSWORD", "")
+            }
+        }
     }
 
     buildTypes {
@@ -41,6 +63,7 @@ android {
         }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -104,6 +127,9 @@ dependencies {
 
     // Mapa (osmdroid — podkład OSM, klastrowanie i heatmapa rysowane u nas)
     implementation(libs.osmdroid.android)
+
+    // Push
+    implementation(libs.firebase.messaging)
 
     // DataStore
     implementation(libs.datastore.preferences)

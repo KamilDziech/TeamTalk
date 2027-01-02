@@ -47,6 +47,7 @@ fun SettingsScreen(
     val simCards by settingsVm.simCards.collectAsState()
     val monitoredSubId by settingsVm.monitoredSubId.collectAsState()
     val recordingUploadEnabled by settingsVm.recordingUploadEnabled.collectAsState()
+    val availableVersion by settingsVm.availableVersion.collectAsState()
 
     Scaffold(
         topBar = { AppTopBar(title = "Ustawienia") },
@@ -188,6 +189,16 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider()
+
+            availableVersion?.let { version ->
+                OutlinedButton(
+                    onClick = settingsVm::showUpdate,
+                    shape = ButtonShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) { Text("Aktualizuj do wersji $version") }
+            }
 
             // ── Account section ──────────────────────────────────────────────
             SectionHeader("Konto")

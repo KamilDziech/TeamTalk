@@ -56,6 +56,10 @@ class NotificationHelper @Inject constructor(
         /** Spotkanie: stałe powiadomienie usługi nagrywania (cichy kanał). */
         const val MEETING_RECORDING_CHANNEL_ID = "meeting_recording"
 
+        /** Nowa wersja aplikacji. */
+        const val APP_UPDATE_CHANNEL_ID = "app_update"
+        private const val APP_UPDATE_NOTIFICATION_ID = 4300
+
         /** Jedno powiadomienie na przypomnienia — kolejne podmienia poprzednie. */
         private const val REMINDER_NOTIFICATION_ID = 4200
         private val idCounter = AtomicInteger(1000)
@@ -586,6 +590,40 @@ class NotificationHelper @Inject constructor(
             .build()
 
         NotificationManagerCompat.from(context).notify(notificationId, notification)
+    }
+
+    /** Nowa wersja TeamTalka. Jedno powiadomienie — kolejne podmienia poprzednie. */
+    fun showAppUpdateNotification(versionName: String, required: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+        ) return
+        val contentIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_APP_UPDATE, true)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            APP_UPDATE_NOTIFICATION_ID,
+            contentIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = if (required) {
+            "Wersja $versionName jest wymagana do dalszej pracy. Dotknij, aby zaktualizować."
+        } else {
+            "Wersja $versionName jest gotowa. Dotknij, aby zaktualizować."
+        }
+        val notification = NotificationCompat.Builder(context, APP_UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_ekotak)
+            .setColor(ContextCompat.getColor(context, R.color.ekotak_green))
+            .setContentTitle("Nowa wersja TeamTalka")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .build()
+        NotificationManagerCompat.from(context).notify(APP_UPDATE_NOTIFICATION_ID, notification)
     }
 
     /** Spotkanie — los nagrania. Jedno powiadomienie na spotkanie (podmieniane). */

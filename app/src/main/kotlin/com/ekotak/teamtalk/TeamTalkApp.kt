@@ -27,6 +27,9 @@ import com.ekotak.teamtalk.data.sync.ServiceSyncScheduler
 import com.ekotak.teamtalk.data.sync.SettlementSyncScheduler
 import com.ekotak.teamtalk.data.sync.TaskSyncScheduler
 import com.ekotak.teamtalk.service.CallMonitorService
+import com.ekotak.teamtalk.data.update.AppUpdateManager
+import com.ekotak.teamtalk.data.update.PushTokens
+import com.ekotak.teamtalk.worker.AppUpdateWorker
 import com.ekotak.teamtalk.worker.BriefingWorker
 import com.ekotak.teamtalk.worker.CalendarReminderWorker
 import com.ekotak.teamtalk.worker.LeaveNotifyWorker
@@ -68,6 +71,8 @@ class TeamTalkApp : Application(), Configuration.Provider {
 
     @Inject lateinit var meetingRecorder: MeetingRecorder
 
+    @Inject lateinit var appUpdateManager: AppUpdateManager
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -76,6 +81,9 @@ class TeamTalkApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        PushTokens.init(this)
+        appUpdateManager.start()
+        scheduleAppUpdateCheck()
         scheduleMentionsPolling()
         scheduleBriefingPolling()
         scheduleRuleQuestionPolling()
@@ -103,6 +111,22 @@ class TeamTalkApp : Application(), Configuration.Provider {
         meetingRecorder.recoverOrphan()?.let {
             MeetingRecordingUploadWorker.enqueue(this, it.meetingId, it.file, it.durationSec, "Spotkanie")
         }
+    }
+
+    /** Nowa wersja aplikacji: raz dziennie, obok pusha z Firebase. */
+    private fun scheduleAppUpdateCheck() {
+        val request = PeriodicWorkRequestBuilder<AppUpdateWorker>(1, TimeUnit.DAYS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            AppUpdateWorker.UNIQUE_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
     }
 
     /**
@@ -250,6 +274,15 @@ class TeamTalkApp : Application(), Configuration.Provider {
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
                     description = "Prośba o dodanie notatki po zakończonej rozmowie"
+                }
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    NotificationHelper.APP_UPDATE_CHANNEL_ID,
+                    "Aktualizacje aplikacji",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "Nowa wersja TeamTalka gotowa do wgrania"
                 }
             )
             nm.createNotificationChannel(

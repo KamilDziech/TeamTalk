@@ -15,6 +15,9 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Aktualizacja aplikacji z serwera firmy, zawsze za zgodą użytkownika. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Nagrania rozmów: TeamTalk nie nagrywa sam (Android nie daje zwykłej
          aplikacji dźwięku rozmowy), tylko odczytuje plik systemowej nagrywarki
          Samsunga z Recordings/Call i wysyła go do transkrypcji. -->
@@ -94,6 +97,18 @@
                 <action android:name="android.intent.action.PHONE_STATE" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".receiver.AppUpdateReceiver"
+            android:exported="false" />
+
+        <service
+            android:name=".service.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".service.CallMonitorService"

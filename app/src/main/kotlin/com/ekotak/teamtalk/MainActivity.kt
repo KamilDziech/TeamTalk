@@ -19,13 +19,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.ekotak.teamtalk.data.ble.LeakTestRecorder
+import com.ekotak.teamtalk.data.meeting.MeetingRecorder
+import com.ekotak.teamtalk.data.update.AppUpdateManager
 import com.ekotak.teamtalk.presentation.navigation.TeamTalkNavGraph
 import com.ekotak.teamtalk.presentation.permissions.PermissionScreen
 import com.ekotak.teamtalk.presentation.permissions.allPermissionsGranted
 import com.ekotak.teamtalk.presentation.settings.SettingsViewModel
 import com.ekotak.teamtalk.presentation.settings.ThemeMode
 import com.ekotak.teamtalk.presentation.theme.TeamTalkTheme
+import com.ekotak.teamtalk.presentation.update.AppUpdateDialog
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -58,7 +63,14 @@ class MainActivity : ComponentActivity() {
 
         /** Karta spotkania otwierana z powiadomienia nagrywania / wysyłki nagrania. */
         const val EXTRA_MEETING_ID = "extra_meeting_id"
+
+        /** Okno aktualizacji otwierane z powiadomienia o nowej wersji. */
+        const val EXTRA_APP_UPDATE = "extra_app_update"
     }
+
+    @Inject lateinit var appUpdates: AppUpdateManager
+    @Inject lateinit var meetingRecorder: MeetingRecorder
+    @Inject lateinit var leakTest: LeakTestRecorder
 
     private val settingsVm: SettingsViewModel by viewModels()
     private var deepLinkCallLogId by mutableStateOf<String?>(null)
@@ -88,6 +100,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_POST_CALL_NOTE, false)) {
             deepLinkPostCallPhone = intent.getStringExtra(EXTRA_POST_CALL_PHONE) ?: ""
         }
+        if (intent.getBooleanExtra(EXTRA_APP_UPDATE, false)) appUpdates.show()
         requestOverlayPermissionIfNeeded()
         enableEdgeToEdge()
         setContent {
@@ -126,13 +139,26 @@ class MainActivity : ComponentActivity() {
                         deepLinkChatThreadId = deepLinkChatThreadId,
                         deepLinkMeetingId = deepLinkMeetingId,
                     )
+                    val meeting by meetingRecorder.state.collectAsState()
+                    val leak by leakTest.state.collectAsState()
+                    AppUpdateDialog(
+                        updates = appUpdates,
+                        busy = meeting.phase != MeetingRecorder.Phase.IDLE ||
+                            leak.phase == LeakTestRecorder.Phase.RUNNING,
+                    )
                 }
             }
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        appUpdates.refresh()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_APP_UPDATE, false)) appUpdates.show()
         deepLinkCallLogId = intent.getStringExtra(EXTRA_CALL_LOG_ID)
         deepLinkTaskId = intent.getStringExtra(EXTRA_TASK_ID)
         deepLinkServiceJobId = intent.getStringExtra(EXTRA_SERVICE_JOB_ID)

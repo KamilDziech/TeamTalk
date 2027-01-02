@@ -7,12 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.local.preferences.SimPreferences
+import com.ekotak.teamtalk.data.update.AppUpdateManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -27,7 +29,14 @@ class SettingsViewModel @Inject constructor(
     private val sessionPreferences: SessionPreferences,
     private val simPreferences: SimPreferences,
     private val callRecordingPreferences: CallRecordingPreferences,
+    private val appUpdates: AppUpdateManager,
 ) : ViewModel() {
+
+    /** Nowsza wersja czekająca na zgodę (także po „Później”); null = aktualna. */
+    val availableVersion: StateFlow<String?> = appUpdates.state.map { it.release?.versionName }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun showUpdate() = appUpdates.show()
 
     val appVersion: String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "—"

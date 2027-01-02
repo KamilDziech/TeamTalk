@@ -17,6 +17,19 @@ interface TeamTalkApi {
     @POST("api/auth/mobile-login")
     suspend fun mobileLogin(@Body request: MobileLoginRequest): MobileLoginResponseDto
 
+    // ── Aktualizacja aplikacji ────────────────────────────────────────────────
+
+    @GET("api/app-releases/check")
+    suspend fun checkAppUpdate(@Query("versionCode") versionCode: Int): AppUpdateCheckDto
+
+    @PUT("api/app-releases/device")
+    suspend fun registerAppDevice(@Body request: AppDeviceRequest): Response<Unit>
+
+    /** Plik APK (~30 MB) — `@Streaming`, żeby nie lądował w pamięci. */
+    @Streaming
+    @GET("api/app-releases/{id}/apk")
+    suspend fun downloadAppRelease(@Path("id") id: String): ResponseBody
+
     @GET("api/me")
     suspend fun getMe(): MobileUserDto
 
