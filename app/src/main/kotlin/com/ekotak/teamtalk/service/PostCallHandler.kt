@@ -7,13 +7,16 @@ import android.os.PowerManager
 import android.provider.Settings
 import com.ekotak.teamtalk.MainActivity
 import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
+import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.notification.NotificationHelper
 import com.ekotak.teamtalk.data.scanner.DeviceCallLogReader
 import com.ekotak.teamtalk.domain.model.CallDirection
+import com.ekotak.teamtalk.domain.repository.AuthRepository
 import com.ekotak.teamtalk.domain.repository.CallLogRepository
 import com.ekotak.teamtalk.worker.CallRecordingUploadWorker
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,12 +36,18 @@ class PostCallHandler @Inject constructor(
     private val deviceCallLogReader: DeviceCallLogReader,
     private val notificationHelper: NotificationHelper,
     private val callLogRepository: CallLogRepository,
+    private val authRepository: AuthRepository,
 ) {
     private val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
     }
 
     suspend fun handle(callStartMs: Long, phoneAccountId: String?) {
+        // Ktoś mógł przed chwilą oznaczyć telefon jako prywatny. Bez zasięgu decyduje
+        // ostatnia znana odpowiedź, a resztę i tak odrzuci serwer.
+        withTimeoutOrNull(5_000) { runCatching { authRepository.getCurrentUser() } }
+        if (!PhonePreferences.isCompany(context)) return
+
         var call = deviceCallLogReader.readMostRecentCallSince(callStartMs, phoneAccountId)
             ?: deviceCallLogReader.readMostRecentCallSince(callStartMs, null)
         val deadline = System.currentTimeMillis() + 5_000

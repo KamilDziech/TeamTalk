@@ -5,6 +5,7 @@ import android.telephony.SubscriptionManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
+import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.local.preferences.SimPreferences
 import com.ekotak.teamtalk.data.update.AppUpdateManager
@@ -30,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val simPreferences: SimPreferences,
     private val callRecordingPreferences: CallRecordingPreferences,
     private val appUpdates: AppUpdateManager,
+    phonePreferences: PhonePreferences,
 ) : ViewModel() {
 
     /** Nowsza wersja czekająca na zgodę (także po „Później”); null = aktualna. */
@@ -50,6 +52,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _monitoredSubId = MutableStateFlow(simPreferences.monitoredSubId)
     val monitoredSubId: StateFlow<Int> = _monitoredSubId.asStateFlow()
+
+    /** Telefon służbowy (ustawiany w panelu); na prywatnym rozmów nie ruszamy. */
+    val companyPhone: StateFlow<Boolean> = phonePreferences.company
 
     private val _recordingUploadEnabled = MutableStateFlow(callRecordingPreferences.enabled)
     /** Wysyłka nagrań rozmów z nagrywarki telefonu do transkrypcji na serwerze. */

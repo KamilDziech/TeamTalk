@@ -45,6 +45,7 @@ fun SettingsScreen(
     val themeMode by settingsVm.themeMode.collectAsState()
     val profileState by profileVm.uiState.collectAsState()
     val simCards by settingsVm.simCards.collectAsState()
+    val companyPhone by settingsVm.companyPhone.collectAsState()
     val monitoredSubId by settingsVm.monitoredSubId.collectAsState()
     val recordingUploadEnabled by settingsVm.recordingUploadEnabled.collectAsState()
     val availableVersion by settingsVm.availableVersion.collectAsState()
@@ -88,7 +89,7 @@ fun SettingsScreen(
             HorizontalDivider()
 
             // ── SIM section ──────────────────────────────────────────────────
-            if (simCards.isNotEmpty()) {
+            if (companyPhone && simCards.isNotEmpty()) {
                 SectionHeader("Karta SIM do monitorowania")
                 Row(
                     modifier = Modifier
@@ -132,37 +133,46 @@ fun SettingsScreen(
 
             // ── Call recordings section ──────────────────────────────────────
             SectionHeader("Nagrania rozmów")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Transkrypcja i streszczenie",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = "Po rozmowie z karty SIM wybranej wyżej aplikacja wysyła nagranie " +
-                            "na serwer firmy, który zamienia je na tekst i streszcza.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (companyPhone) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Transkrypcja i streszczenie",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            text = "Po rozmowie z karty SIM wybranej wyżej aplikacja wysyła nagranie " +
+                                "na serwer firmy, który zamienia je na tekst i streszcza.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = recordingUploadEnabled,
+                        onCheckedChange = settingsVm::setRecordingUploadEnabled,
+                        modifier = Modifier.padding(start = 12.dp),
                     )
                 }
-                Switch(
-                    checked = recordingUploadEnabled,
-                    onCheckedChange = settingsVm::setRecordingUploadEnabled,
-                    modifier = Modifier.padding(start = 12.dp),
+                Text(
+                    text = "Samo nagrywanie włącza się w aplikacji Telefon: ⋮ → Ustawienia → " +
+                        "Nagrywaj połączenia → Automatycznie nagrywaj połączenia.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else {
+                Text(
+                    text = "Telefon prywatny. Aplikacja nie zapisuje połączeń ani nagrań rozmów. " +
+                        "Zmienia to administrator w panelu, w module Zespół.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            Text(
-                text = "Samo nagrywanie włącza się w aplikacji Telefon: ⋮ → Ustawienia → " +
-                    "Nagrywaj połączenia → Automatycznie nagrywaj połączenia.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
 
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider()

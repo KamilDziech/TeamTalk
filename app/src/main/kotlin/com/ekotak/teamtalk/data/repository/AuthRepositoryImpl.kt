@@ -1,5 +1,6 @@
 package com.ekotak.teamtalk.data.repository
 
+import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.mapper.toDomain
 import com.ekotak.teamtalk.data.remote.api.TeamTalkApi
@@ -16,10 +17,12 @@ import javax.inject.Inject
 class AuthRepositoryImpl @Inject constructor(
     private val api: TeamTalkApi,
     private val sessionPreferences: SessionPreferences,
+    private val phonePreferences: PhonePreferences,
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): Session {
         val response = api.mobileLogin(MobileLoginRequest(email.trim().lowercase(), password))
+        phonePreferences.save(response.user.companyPhone)
         return response.toDomain().also { persistSession(it) }
     }
 
@@ -42,13 +45,18 @@ class AuthRepositoryImpl @Inject constructor(
     // Sesja board360 jest bezstanowa (brak endpointu wylogowania) — czyścimy lokalnie.
     override suspend fun logout() {
         sessionPreferences.clear()
+        phonePreferences.save(false)
     }
 
     // board360 nie używa refresh tokenów — po wygaśnięciu wymagane ponowne logowanie.
     override suspend fun refreshSession(): Session =
         throw UnsupportedOperationException("board360 nie używa refresh tokenów.")
 
-    override suspend fun getCurrentUser(): User = api.getMe().toDomain()
+    override suspend fun getCurrentUser(): User {
+        val me = api.getMe()
+        phonePreferences.save(me.companyPhone)
+        return me.toDomain()
+    }
 
     override fun observeSession(): Flow<Session?> =
         sessionPreferences.session.map { it?.toDomain() }

@@ -13,9 +13,11 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
+import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.recording.CallRecordingFinder
 import com.ekotak.teamtalk.domain.model.CallDirection
+import com.ekotak.teamtalk.domain.repository.AuthRepository
 import com.ekotak.teamtalk.domain.repository.CallLogRepository
 import com.ekotak.teamtalk.domain.repository.VoiceReportRepository
 import dagger.assisted.Assisted
@@ -48,11 +50,15 @@ class CallRecordingUploadWorker @AssistedInject constructor(
     private val voiceReportRepository: VoiceReportRepository,
     private val recordingPreferences: CallRecordingPreferences,
     private val sessionPreferences: SessionPreferences,
+    private val authRepository: AuthRepository,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         if (!recordingPreferences.enabled) return Result.success()
         sessionPreferences.token.first() ?: return Result.success()
+        // Nagranie mogło czekać na zasięg, a telefon stał się w tym czasie prywatny.
+        runCatching { authRepository.getCurrentUser() }
+        if (!PhonePreferences.isCompany(applicationContext)) return Result.success()
         if (!finder.hasPermission()) return Result.success()
 
         val callStartMs = inputData.getLong(KEY_CALL_START_MS, 0L)
