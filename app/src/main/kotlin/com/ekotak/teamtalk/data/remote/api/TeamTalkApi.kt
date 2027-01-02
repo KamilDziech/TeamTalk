@@ -1386,6 +1386,37 @@ interface TeamTalkApi {
     @POST("api/learning/my/readings")
     suspend fun readLearning(@Body body: LearningReadRequest): LearningOkDto
 
+    /** Ikony pod planszą Nauki: `saved`, `helped` albo `often`. */
+    @POST("api/learning/my/items/{id}/marks")
+    suspend fun markLearning(
+        @Path("id") itemId: String,
+        @Body body: Map<String, Boolean>,
+    ): com.ekotak.teamtalk.data.remote.dto.LearningSocialDto
+
+    @GET("api/learning/my/items/{id}/comments")
+    suspend fun getLearningComments(@Path("id") itemId: String): com.ekotak.teamtalk.data.remote.dto.LearningCommentsDto
+
+    /** Ponowienie z tym samym `id` nie dodaje komentarza drugi raz. */
+    @Multipart
+    @POST("api/learning/my/items/{id}/comments")
+    suspend fun addLearningComment(
+        @Path("id") itemId: String,
+        @Part parts: List<MultipartBody.Part>,
+    ): com.ekotak.teamtalk.data.remote.dto.LearningCommentsDto
+
+    @DELETE("api/learning/my/comments/{id}")
+    suspend fun removeLearningComment(@Path("id") id: String): com.ekotak.teamtalk.data.remote.dto.LearningCommentsDto
+
+    @POST("api/learning/my/comments/{id}/close")
+    suspend fun closeLearningComment(
+        @Path("id") id: String,
+        @Body body: Map<String, Boolean>,
+    ): com.ekotak.teamtalk.data.remote.dto.LearningCommentsDto
+
+    @Streaming
+    @GET("api/learning/my/comment-photos/{name}")
+    suspend fun downloadLearningCommentPhoto(@Path("name") name: String): ResponseBody
+
     @GET("api/learning/ranking")
     suspend fun getLearningRanking(@Query("nodeId") nodeId: String?): LearningRankingDto
 

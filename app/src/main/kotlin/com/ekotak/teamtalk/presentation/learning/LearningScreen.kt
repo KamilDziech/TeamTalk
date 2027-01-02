@@ -66,6 +66,7 @@ import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningPermitDto
 import com.ekotak.teamtalk.data.remote.dto.LearningRankRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyEntryDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTrainingDto
 import com.ekotak.teamtalk.presentation.components.AppTopBar
 import com.ekotak.teamtalk.presentation.crm.formatDateTime
@@ -126,7 +127,7 @@ fun LearningScreen(onNavigateBack: () -> Unit, viewModel: LearningViewModel = hi
                 when {
                     state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     state.test != null -> TestContent(state, viewModel)
-                    study != null -> StudyContent(study, state.overview, state.waiting, viewModel)
+                    study != null -> StudyContent(study, state.overview, state.waiting, viewModel, covered = state.talk != null)
                     state.openHistory != null -> state.openHistory?.let { HistoryAnswer(it, viewModel) }
                     else -> PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = viewModel::refresh) {
                         LazyColumn(
@@ -157,6 +158,7 @@ fun LearningScreen(onNavigateBack: () -> Unit, viewModel: LearningViewModel = hi
                                 LearningView.TEST -> data?.let { testItems(it, state.busy, viewModel) }
                                 LearningView.STUDY -> Unit // cały ekran zajmuje StudyContent
                                 LearningView.RANKING -> rankingItems(state.ranking, state.rankingError, viewModel::pickRanking)
+                                LearningView.SAVED -> savedItems(state.savedEntries, state.savedError, viewModel::openStudy)
                                 LearningView.PERMITS -> data?.let { permitItems(it.permits) }
                                 LearningView.HISTORY -> historyItems(state, viewModel)
                                 LearningView.LEVELS -> skillLevelItems(this, state.levels)
@@ -165,6 +167,8 @@ fun LearningScreen(onNavigateBack: () -> Unit, viewModel: LearningViewModel = hi
                         }
                     }
                 }
+                // Nad nauką, a nie zamiast niej, żeby po zamknięciu zostało to samo pytanie i plansza.
+                state.talk?.let { CommentsScreen(it, viewModel) }
             }
         }
     }
@@ -234,6 +238,7 @@ private fun LazyListScope.homeItems(data: LearningOverviewDto, boss: Boolean, on
         )
     }
     val more = listOfNotNull(
+        LearningView.SAVED,
         LearningView.PERMITS,
         LearningView.HISTORY,
         LearningView.LEVELS,
@@ -278,6 +283,30 @@ private fun ModuleCard(view: LearningView, icon: ImageVector, text: String, stat
                 Text(view.title.uppercase(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Muted(text)
                 Text(status, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = accent)
+            }
+        }
+    }
+}
+
+/** Pytania z ikoną „Zapisz"; dotknięcie otwiera je w Nauce. */
+private fun LazyListScope.savedItems(entries: List<LearningStudyEntryDto>?, error: String?, onOpen: (String) -> Unit) {
+    error?.let { item { Note(it, Red600) } }
+    if (entries == null) {
+        if (error == null) item { Muted("Wczytuję…") }
+        return
+    }
+    if (entries.isEmpty()) item { Muted("Nie masz zapisanych pytań. Dodasz je w Nauce ikoną „Zapisz” pod planszą.") }
+    items(entries, key = { it.itemId }) { e ->
+        Surface(
+            onClick = { onOpen(e.itemId) },
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(e.prompt, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Muted(e.nodeName)
             }
         }
     }

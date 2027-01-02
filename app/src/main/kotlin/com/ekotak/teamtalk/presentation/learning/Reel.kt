@@ -61,6 +61,8 @@ fun Reel(
     onComplete: () -> Unit = {},
     onNext: (() -> Unit)? = null,
     nextLabel: String = "Następne pytanie",
+    /** Pasek ikon pod planszą, ten sam na każdej. */
+    bar: @Composable () -> Unit = {},
 ) {
     val pager = rememberPagerState { slides.size }
     val scope = rememberCoroutineScope()
@@ -73,6 +75,7 @@ fun Reel(
         HorizontalPager(pager, Modifier.weight(1f), key = { slides[it].key }) { page ->
             slides[page].content(active && pager.settledPage == page)
         }
+        bar()
         Row(
             Modifier.fillMaxWidth().padding(top = 12.dp)
                 .semantics { contentDescription = "Plansza ${at + 1} z ${slides.size}" },

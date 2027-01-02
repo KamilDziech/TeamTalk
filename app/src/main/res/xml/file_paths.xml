@@ -26,4 +26,6 @@
       może leżeć w cache, który system potrafi wyczyścić.
     -->
     <files-path name="protocol-capture" path="protocol/capture/" />
+    <!-- Zdjęcie z aparatu do komentarza w Nauce; po wysłaniu znika. -->
+    <cache-path name="learning-camera" path="learning-camera/" />
 </paths>

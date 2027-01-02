@@ -56,11 +56,13 @@ fun StudyContent(
     overview: LearningOverviewDto?,
     waiting: Int,
     viewModel: LearningViewModel,
+    /** Komentarze zasłaniają naukę: film ma wtedy nie grać. */
+    covered: Boolean = false,
 ) {
     BackHandler { viewModel.closeStudy() }
     val entries = study.data?.entries
     if (!entries.isNullOrEmpty()) {
-        Feed(entries, study, waiting, viewModel)
+        Feed(entries, study, waiting, viewModel, covered)
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -84,9 +86,10 @@ private fun Feed(
     study: LearningViewModel.StudyUi,
     waiting: Int,
     viewModel: LearningViewModel,
+    covered: Boolean,
 ) {
     // Taśma kończy się na pierwszym nieprzeczytanym: dalej nie ma czego przewinąć, dopóki się go nie obejrzy.
-    val open = entries.indexOfFirst { !it.read }
+    val open = if (study.savedOnly) -1 else entries.indexOfFirst { !it.read }
     val pages by rememberUpdatedState(if (open == -1) entries.size + 1 else open + 1)
     val pager = rememberPagerState(study.start) { pages }
     val scope = rememberCoroutineScope()
@@ -136,10 +139,11 @@ private fun Feed(
                     key(round) {
                         Reel(
                             slides = slides,
-                            active = shown,
+                            active = shown && !covered,
                             onComplete = { viewModel.markRead(entry.itemId) },
                             onNext = { go(page + 1) },
                             nextLabel = if (page == entries.lastIndex) "Zakończ" else "Następne pytanie",
+                            bar = { StudyBar(entry, viewModel) },
                         )
                     }
                 }

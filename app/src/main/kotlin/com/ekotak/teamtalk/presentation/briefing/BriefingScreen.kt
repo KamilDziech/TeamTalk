@@ -58,7 +58,8 @@ import com.ekotak.teamtalk.presentation.theme.SyncBlue
 @Composable
 fun BriefingScreen(
     onNavigateBack: () -> Unit,
-    onOpenLearning: () -> Unit,
+    /** Id pytania, gdy powiadomienie dotyczy komentarza pod nim. */
+    onOpenLearning: (itemId: String?) -> Unit,
     viewModel: BriefingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
@@ -111,11 +112,13 @@ fun BriefingScreen(
                         }
 
                         items(sorted(state.items), key = { it.id }) { item ->
+                            val asked = item.link?.substringAfter("/app/learning?pytanie=", "")?.ifEmpty { null }
                             BriefingCard(
                                 item = item,
                                 acking = state.acking == item.id,
                                 onAck = { viewModel.ack(item.id) },
-                                onOpen = onOpenLearning.takeIf { item.link == "/app/learning" },
+                                onOpen = { onOpenLearning(asked) }.takeIf { asked != null || item.link == "/app/learning" },
+                                openLabel = if (asked != null) "Otwórz komentarze" else "Otwórz Naukę",
                             )
                         }
                     }
@@ -130,7 +133,7 @@ private fun sorted(items: List<BriefingItem>): List<BriefingItem> =
     items.sortedWith(compareByDescending<BriefingItem> { it.pending }.thenByDescending { it.publishedAt })
 
 @Composable
-private fun BriefingCard(item: BriefingItem, acking: Boolean, onAck: () -> Unit, onOpen: (() -> Unit)?) {
+private fun BriefingCard(item: BriefingItem, acking: Boolean, onAck: () -> Unit, onOpen: (() -> Unit)?, openLabel: String) {
     val stripe = when {
         item.pending && item.urgent -> Red600
         item.pending -> Orange600
@@ -155,7 +158,7 @@ private fun BriefingCard(item: BriefingItem, acking: Boolean, onAck: () -> Unit,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                onOpen?.let { TextButton(onClick = it) { Text("Otwórz Naukę") } }
+                onOpen?.let { TextButton(onClick = it) { Text(openLabel) } }
                 when {
                     item.pending -> Button(onClick = onAck, enabled = !acking) {
                         Text(if (acking) "Potwierdzam…" else "Odhacz odbiór")

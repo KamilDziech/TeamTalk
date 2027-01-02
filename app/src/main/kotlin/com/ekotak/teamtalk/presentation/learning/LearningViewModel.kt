@@ -1,9 +1,11 @@
 package com.ekotak.teamtalk.presentation.learning
 
 import android.os.SystemClock
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ekotak.teamtalk.data.audio.SpeechToText
+import com.ekotak.teamtalk.data.files.AuditPhotoScaler
 import com.ekotak.teamtalk.data.learning.LearningRejectedException
 import com.ekotak.teamtalk.data.learning.LearningRepository
 import com.ekotak.teamtalk.data.learning.TestListener
@@ -11,13 +13,16 @@ import com.ekotak.teamtalk.data.mapper.toDomain
 import com.ekotak.teamtalk.data.remote.api.TeamTalkApi
 import com.ekotak.teamtalk.data.remote.dto.LearningAnswerRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningAssignmentsDto
+import com.ekotak.teamtalk.data.remote.dto.LearningCommentsDto
 import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHistoryRowDto
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
 import com.ekotak.teamtalk.data.remote.dto.LearningQuestion
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
 import com.ekotak.teamtalk.data.remote.dto.LearningResultDto
+import com.ekotak.teamtalk.data.remote.dto.LearningSocialDto
 import com.ekotak.teamtalk.data.remote.dto.LearningStudyDto
+import com.ekotak.teamtalk.data.remote.dto.LearningStudyEntryDto
 import com.ekotak.teamtalk.data.remote.dto.LearningTestStepDto
 import com.ekotak.teamtalk.domain.model.MySkillEntry
 import com.ekotak.teamtalk.domain.model.mineEntries
@@ -26,6 +31,7 @@ import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,12 +42,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 enum class LearningView(val title: String) {
     HOME("Szkolenie"),
     TEST("Test"),
     STUDY("Nauka"),
     RANKING("Ranking"),
+    SAVED("Zapisane"),
     PERMITS("Moje uprawnienia"),
     HISTORY("Historia testów"),
     LEVELS("Moje poziomy"),
@@ -60,6 +68,8 @@ class LearningViewModel @Inject constructor(
     private val api: TeamTalkApi,
     private val speech: SpeechToText,
     private val listener: TestListener,
+    private val scaler: AuditPhotoScaler,
+    args: SavedStateHandle,
 ) : ViewModel() {
 
     enum class Pause { USER, CALL }
@@ -93,6 +103,17 @@ class LearningViewModel @Inject constructor(
         val error: String? = null,
         /** Stan z serwera po wysłaniu całej nauki; null = jeszcze nie dotarła. */
         val result: LearningOverviewDto? = null,
+        /** Same zapisane pytania: można przewijać bez czytania po kolei. */
+        val savedOnly: Boolean = false,
+    )
+
+    /** Komentarze otwarte pod pytaniem. */
+    data class TalkUi(
+        val itemId: String,
+        val kind: String = "comment",
+        val data: LearningCommentsDto? = null,
+        val error: String? = null,
+        val busy: Boolean = false,
     )
 
     data class UiState(
@@ -105,6 +126,10 @@ class LearningViewModel @Inject constructor(
         // ── nauka ──
         val waiting: Int = 0,
         val study: StudyUi? = null,
+        /** Zapisane pytania; null = jeszcze niewczytane. */
+        val savedEntries: List<LearningStudyEntryDto>? = null,
+        val savedError: String? = null,
+        val talk: TalkUi? = null,
         // ── test ──
         val test: TestUi? = null,
         // ── odpowiedź w teście ──
@@ -155,6 +180,8 @@ class LearningViewModel @Inject constructor(
     private var newestClip = 0
 
     init {
+        // Wejście z powiadomienia o komentarzu.
+        args.get<String>("itemId")?.let { openTalk(it) }
         listener.onClip = { entryId, wav -> viewModelScope.launch { check(entryId, wav) } }
         viewModelScope.launch {
             repository.open()
@@ -182,6 +209,7 @@ class LearningViewModel @Inject constructor(
             when (_state.value.view) {
                 LearningView.HISTORY -> loadHistory(reset = true)
                 LearningView.RANKING -> loadRanking(_state.value.ranking?.nodeId)
+                LearningView.SAVED -> loadSaved()
                 else -> Unit
             }
             load()
@@ -203,19 +231,23 @@ class LearningViewModel @Inject constructor(
         if (view == LearningView.HISTORY) viewModelScope.launch { loadHistory(reset = true) }
         if (view == LearningView.RANKING) pickRanking(_state.value.ranking?.nodeId)
         if (view == LearningView.STUDY) openStudy()
+        if (view == LearningView.SAVED) viewModelScope.launch { loadSaved() }
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
     // ── Nauka ────────────────────────────────────────────────────────────────
 
-    /** Od razu pierwsze nieprzeczytane pytanie; gdy wszystko przeczytane, od początku. */
-    fun openStudy() {
-        _state.update { it.copy(study = StudyUi()) }
+    /** Od razu pierwsze nieprzeczytane pytanie; gdy wszystko przeczytane, od początku. [savedFrom] = same zapisane, od tego. */
+    fun openStudy(savedFrom: String? = null) {
+        _state.update { it.copy(study = StudyUi(savedOnly = savedFrom != null)) }
         viewModelScope.launch {
             val r = guarded { repository.study() }
-            val data = r.getOrNull()
-            val start = data?.entries?.indexOfFirst { !it.read }?.coerceAtLeast(0) ?: 0
+            val data = r.getOrNull()?.let { all ->
+                if (savedFrom == null) all else LearningStudyDto(all.entries.filter { it.social.saved })
+            }
+            val start = data?.entries
+                ?.indexOfFirst { if (savedFrom == null) !it.read else it.itemId == savedFrom }?.coerceAtLeast(0) ?: 0
             updateStudy { it.copy(data = data, start = start, error = r.exceptionOrNull()?.message) }
             // Zdjęcia z góry, zaczynając od otwartego pytania: piwnica bez zasięgu nie zatrzyma nauki w połowie.
             val entries = data?.entries.orEmpty()
@@ -250,7 +282,103 @@ class LearningViewModel @Inject constructor(
         }
     }
 
-    fun closeStudy(view: LearningView = LearningView.HOME) {
+    private suspend fun loadSaved() {
+        val r = guarded { repository.study() }
+        _state.update { s ->
+            s.copy(
+                savedEntries = r.getOrNull()?.entries?.filter { it.social.saved } ?: s.savedEntries,
+                savedError = r.exceptionOrNull()?.message,
+            )
+        }
+    }
+
+    // ── Ikony pod planszą ────────────────────────────────────────────────────
+
+    private var marking = false
+
+    /** [mark] = saved | helped | often. Ikona reaguje od razu, a po błędzie wraca. */
+    fun toggleMark(entry: LearningStudyEntryDto, mark: String) {
+        if (marking) return
+        marking = true
+        val before = entry.social
+        val on = when (mark) {
+            "saved" -> !before.saved
+            "helped" -> !before.helped
+            else -> !before.often
+        }
+        setSocial(entry.itemId) {
+            when (mark) {
+                "saved" -> it.copy(saved = on)
+                "helped" -> it.copy(helped = on, helpedCount = it.helpedCount + if (on) 1 else -1)
+                else -> it.copy(often = on)
+            }
+        }
+        viewModelScope.launch {
+            val r = guarded { repository.mark(entry.itemId, mark, on) }
+            val fresh = r.getOrNull()
+            setSocial(entry.itemId) { fresh ?: before }
+            marking = false
+            val note = when {
+                fresh == null -> r.exceptionOrNull()?.message ?: "Nie udało się."
+                mark == "often" -> fresh.oftenOn?.let { "Wróci ${dayText(it)}, potem coraz rzadziej" } ?: "Wraca w zwykłym terminie"
+                mark == "saved" -> if (on) "Jest w Szkoleniu, w „Zapisane”" else "Usunięto z zapisanych"
+                else -> null
+            }
+            if (note != null) _state.update { it.copy(message = note) }
+        }
+    }
+
+    private fun setSocial(itemId: String, change: (LearningSocialDto) -> LearningSocialDto) = updateStudy { s ->
+        s.copy(
+            data = s.data?.let { d ->
+                LearningStudyDto(d.entries.map { if (it.itemId == itemId) it.copy(social = change(it.social)) else it })
+            },
+        )
+    }
+
+    fun openTalk(itemId: String, kind: String = "comment") {
+        _state.update { it.copy(talk = TalkUi(itemId, kind)) }
+        loadTalk()
+    }
+
+    fun loadTalk() = talk { repository.comments(it) }
+
+    fun closeTalk() = _state.update { it.copy(talk = null) }
+
+    /** [onSent] dopiero po zapisaniu na serwerze, żeby po błędzie tekst i zdjęcia zostały w polu. */
+    fun sendComment(id: String, kind: String, parentId: String?, text: String, photos: List<ByteArray>, onSent: () -> Unit) =
+        talk(onSent) { repository.addComment(it, id, kind, parentId, text.trim(), photos) }
+
+    fun removeComment(id: String) = talk { repository.removeComment(id) }
+
+    fun closeComment(id: String, closed: Boolean) = talk { repository.closeComment(id, closed) }
+
+    private fun talk(onDone: () -> Unit = {}, action: suspend (String) -> LearningCommentsDto) {
+        val t = _state.value.talk ?: return
+        if (t.busy) return
+        _state.update { it.copy(talk = t.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            val r = guarded { action(t.itemId) }
+            talkResult(t.itemId, r)
+            if (r.isSuccess) onDone()
+        }
+    }
+
+    private fun talkResult(itemId: String, r: Result<LearningCommentsDto>) {
+        r.getOrNull()?.let { fresh -> setSocial(itemId) { it.copy(comments = fresh.count) } }
+        _state.update { s ->
+            // Okno mogło się w tym czasie zamknąć albo pokazać inne pytanie.
+            if (s.talk?.itemId != itemId) s
+            else s.copy(talk = s.talk.copy(busy = false, data = r.getOrNull() ?: s.talk.data, error = r.exceptionOrNull()?.message))
+        }
+    }
+
+    /** Zdjęcie do komentarza, zmniejszone do 1600 px. */
+    suspend fun shrink(bytes: ByteArray): ByteArray = withContext(Dispatchers.Default) { scaler.downscale(bytes, 1600) }
+
+    suspend fun commentPhoto(name: String): File? = repository.commentPhoto(name)
+
+    fun closeStudy(view: LearningView = if (_state.value.study?.savedOnly == true) LearningView.SAVED else LearningView.HOME) {
         open(view)
         viewModelScope.launch { load() }
     }

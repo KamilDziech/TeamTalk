@@ -453,7 +453,12 @@ private fun MainScreen(
             }
 
             // ── Szkolenie (test, nauka, ranking) ───────────────────────────────
-            composable("training") {
+            composable(
+                route = "training?itemId={itemId}",
+                arguments = listOf(
+                    navArgument("itemId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) {
                 LearningScreen(onNavigateBack = { navController.popBackStack() })
             }
 
@@ -730,7 +735,7 @@ private fun MainScreen(
             composable("briefing") {
                 BriefingScreen(
                     onNavigateBack = { navController.popBackStack() },
-                    onOpenLearning = { navController.navigate("training") },
+                    onOpenLearning = { itemId -> navController.navigate(if (itemId == null) "training" else "training?itemId=$itemId") },
                 )
             }
 

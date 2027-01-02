@@ -183,7 +183,48 @@ data class LearningStudyEntryDto(
     val due: Boolean = false,
     /** Wyjaśnienie, a na końcu zawsze odpowiedź wzorcowa. */
     val cards: List<LearningCardDto> = emptyList(),
+    val social: LearningSocialDto = LearningSocialDto(),
 ) : LearningPicture
+
+/** Ikony pod planszą: liczniki wspólne, reszta tylko tej osoby. */
+@Serializable
+data class LearningSocialDto(
+    val comments: Int = 0,
+    val saved: Boolean = false,
+    val helped: Boolean = false,
+    val helpedCount: Int = 0,
+    val often: Boolean = false,
+    /** Kiedy pytanie wróci dzięki „Częściej". */
+    val oftenOn: String? = null,
+)
+
+@Serializable
+data class LearningCommentDto(
+    val id: String = "",
+    /** comment | question („Zapytaj") | idea („Pomysł") */
+    val kind: String = "comment",
+    /** null = komentarz usunięty */
+    val author: String? = null,
+    val mine: Boolean = false,
+    val at: String = "",
+    val text: String = "",
+    val photos: List<String> = emptyList(),
+    /** Pytanie ma odpowiedź technologa, pomysł jest załatwiony. */
+    val closed: Boolean = false,
+    val deleted: Boolean = false,
+    /** Pytanie z odpowiedzią technologa, na górze listy. */
+    val pinned: Boolean = false,
+    val replies: List<LearningCommentDto> = emptyList(),
+)
+
+@Serializable
+data class LearningCommentsDto(
+    val itemId: String = "",
+    val prompt: String = "",
+    val canModerate: Boolean = false,
+    val count: Int = 0,
+    val threads: List<LearningCommentDto> = emptyList(),
+)
 
 /** Cała nauka jedną taśmą: przeczytane, a za nimi nieprzeczytane. */
 @Serializable

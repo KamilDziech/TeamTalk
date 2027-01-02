@@ -9,7 +9,9 @@ import com.ekotak.teamtalk.data.remote.dto.LearningAssignRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningAssignmentsDto
 import com.ekotak.teamtalk.data.remote.dto.LearningOrderTestRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningOverviewDto
+import com.ekotak.teamtalk.data.remote.dto.LearningCommentsDto
 import com.ekotak.teamtalk.data.remote.dto.LearningRankingDto
+import com.ekotak.teamtalk.data.remote.dto.LearningSocialDto
 import com.ekotak.teamtalk.data.remote.dto.LearningReadRequest
 import com.ekotak.teamtalk.data.remote.dto.LearningFinishedTestDto
 import com.ekotak.teamtalk.data.remote.dto.LearningHeardDto
@@ -38,6 +40,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.ResponseBody
 import retrofit2.HttpException
 import java.io.File
 import java.io.IOException
@@ -119,6 +122,58 @@ class LearningRepository @Inject constructor(
             copy(trainings = trainings.map { if (it.nodeId == entry.nodeId) it.copy(read = (it.read + 1).coerceAtMost(it.total)) else it })
         }
 
+    // ── Ikony pod planszą: tylko z połączeniem ──
+
+    suspend fun mark(itemId: String, mark: String, on: Boolean): LearningSocialDto {
+        val fresh = call { api.markLearning(itemId, mapOf(mark to on)) }
+        saveSocial(itemId) { fresh }
+        return fresh
+    }
+
+    suspend fun comments(itemId: String): LearningCommentsDto = counted(call { api.getLearningComments(itemId) })
+
+    /** [parentId] = odpowiedź na komentarz; wtedy [kind] się nie liczy. */
+    suspend fun addComment(
+        itemId: String,
+        id: String,
+        kind: String,
+        parentId: String?,
+        text: String,
+        photos: List<ByteArray>,
+    ): LearningCommentsDto = counted(
+        call {
+            api.addLearningComment(
+                itemId,
+                listOf(
+                    MultipartBody.Part.createFormData("id", id),
+                    MultipartBody.Part.createFormData("text", text),
+                    if (parentId != null) MultipartBody.Part.createFormData("parentId", parentId)
+                    else MultipartBody.Part.createFormData("kind", kind),
+                ) + photos.map {
+                    MultipartBody.Part.createFormData("photos", "zdjecie.jpg", it.toRequestBody("image/jpeg".toMediaType()))
+                },
+            )
+        },
+    )
+
+    suspend fun removeComment(id: String): LearningCommentsDto = counted(call { api.removeLearningComment(id) })
+
+    suspend fun closeComment(id: String, closed: Boolean): LearningCommentsDto =
+        counted(call { api.closeLearningComment(id, mapOf("closed" to closed)) })
+
+    private suspend fun counted(fresh: LearningCommentsDto): LearningCommentsDto {
+        saveSocial(fresh.itemId) { it.copy(comments = fresh.count) }
+        return fresh
+    }
+
+    private suspend fun saveSocial(itemId: String, change: (LearningSocialDto) -> LearningSocialDto) = save { s ->
+        s.copy(
+            study = s.study?.let { st ->
+                LearningStudyDto(st.entries.map { if (it.itemId == itemId) it.copy(social = change(it.social)) else it })
+            },
+        )
+    }
+
     suspend fun ranking(nodeId: String?): LearningRankingDto = call { api.getLearningRanking(nodeId) }
 
     // ── Test: tylko z połączeniem, bo czasu i otwartego pytania pilnuje serwer ──
@@ -188,13 +243,17 @@ class LearningRepository @Inject constructor(
     suspend fun cancelTest(id: String): LearningAssignmentsDto = call { api.cancelLearningTest(id) }
 
     /** Zdjęcie do pytania; raz pobrane zostaje w pamięci podręcznej na czas bez zasięgu. */
-    suspend fun photo(key: String): File? = withContext(Dispatchers.IO) {
+    suspend fun photo(key: String): File? = cached(key) { api.downloadLearningPhoto(key) }
+
+    suspend fun commentPhoto(name: String): File? = cached("k-$name") { api.downloadLearningCommentPhoto(name) }
+
+    private suspend fun cached(key: String, download: suspend () -> ResponseBody): File? = withContext(Dispatchers.IO) {
         val target = store.photo(key)
         if (target.length() > 0) return@withContext target
         runCatching {
             val part = File.createTempFile("photo", ".part", target.parentFile)
             try {
-                api.downloadLearningPhoto(key).byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+                download().byteStream().use { input -> part.outputStream().use { input.copyTo(it) } }
                 part.renameTo(target)
             } finally {
                 part.delete()

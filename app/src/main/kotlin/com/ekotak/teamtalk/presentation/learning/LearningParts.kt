@@ -243,6 +243,15 @@ fun QuestionPhoto(key: String, load: suspend (String) -> File?) = LoadedPhoto(ke
 }
 
 @Composable
+fun CommentPhoto(key: String, load: suspend (String) -> File?) = LoadedPhoto(key, load) {
+    ZoomPhoto(
+        it,
+        "Zdjęcie z komentarza, dotknij, aby powiększyć",
+        Modifier.heightIn(max = 180.dp).clip(RoundedCornerShape(10.dp)),
+    )
+}
+
+@Composable
 private fun ZoomPhoto(bitmap: ImageBitmap, description: String, modifier: Modifier) {
     var zoom by remember { mutableStateOf(false) }
     Image(
