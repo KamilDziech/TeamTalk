@@ -54,7 +54,6 @@ class CallRecordingUploadWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        if (!recordingPreferences.enabled) return Result.success()
         sessionPreferences.token.first() ?: return Result.success()
         // Nagranie mogło czekać na zasięg, a telefon stał się w tym czasie prywatny.
         runCatching { authRepository.getCurrentUser() }
