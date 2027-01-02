@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.local.preferences.SimPreferences
+import com.ekotak.teamtalk.data.recording.PhoneStatusReporter
 import com.ekotak.teamtalk.data.update.AppUpdateManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -30,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val simPreferences: SimPreferences,
     private val appUpdates: AppUpdateManager,
     phonePreferences: PhonePreferences,
+    private val phoneStatus: PhoneStatusReporter,
 ) : ViewModel() {
 
     /** Nowsza wersja czekająca na zgodę (także po „Później”); null = aktualna. */
@@ -79,5 +81,6 @@ class SettingsViewModel @Inject constructor(
     fun setMonitoredSubId(subId: Int) {
         simPreferences.monitoredSubId = subId
         _monitoredSubId.value = subId
+        viewModelScope.launch { phoneStatus.report() }
     }
 }

@@ -16,6 +16,7 @@ import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
 import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.recording.CallRecordingFinder
+import com.ekotak.teamtalk.data.recording.PhoneStatusReporter
 import com.ekotak.teamtalk.domain.model.CallDirection
 import com.ekotak.teamtalk.domain.repository.AuthRepository
 import com.ekotak.teamtalk.domain.repository.CallLogRepository
@@ -51,6 +52,7 @@ class CallRecordingUploadWorker @AssistedInject constructor(
     private val recordingPreferences: CallRecordingPreferences,
     private val sessionPreferences: SessionPreferences,
     private val authRepository: AuthRepository,
+    private val phoneStatus: PhoneStatusReporter,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -76,8 +78,14 @@ class CallRecordingUploadWorker @AssistedInject constructor(
                 Result.retry()
             } else {
                 Log.i(TAG, "Brak nagrania dla połączenia $callKey — nagrywanie w telefonie wyłączone?")
+                recordingPreferences.saveCheck(callStartMs, found = false)
+                phoneStatus.report()
                 Result.success()
             }
+        }
+        if (recordingPreferences.lastCheck != CallRecordingPreferences.RecorderCheck(callStartMs, true)) {
+            recordingPreferences.saveCheck(callStartMs, found = true)
+            phoneStatus.report()
         }
         if (recording.sizeBytes > MAX_UPLOAD_BYTES) {
             Log.w(TAG, "Nagranie ${recording.displayName} ma ${recording.sizeBytes} B — powyżej limitu serwera")
