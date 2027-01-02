@@ -5,6 +5,8 @@ import com.ekotak.teamtalk.data.local.preferences.SessionPreferences
 import com.ekotak.teamtalk.data.mapper.toDomain
 import com.ekotak.teamtalk.data.remote.api.TeamTalkApi
 import com.ekotak.teamtalk.data.remote.dto.MobileLoginRequest
+import com.ekotak.teamtalk.data.remote.dto.PasswordResetConfirmRequest
+import com.ekotak.teamtalk.data.remote.dto.PasswordResetRequest
 import com.ekotak.teamtalk.domain.model.Session
 import com.ekotak.teamtalk.domain.model.User
 import com.ekotak.teamtalk.domain.repository.AuthRepository
@@ -22,6 +24,16 @@ class AuthRepositoryImpl @Inject constructor(
         val response = api.mobileLogin(MobileLoginRequest(email.trim().lowercase(), password))
         phonePreferences.save(response.user.companyPhone)
         return response.toDomain().also { persistSession(it) }
+    }
+
+    override suspend fun requestPasswordReset(email: String) {
+        api.requestPasswordReset(PasswordResetRequest(email.trim().lowercase()))
+    }
+
+    override suspend fun confirmPasswordReset(email: String, code: String, newPassword: String) {
+        api.confirmPasswordReset(
+            PasswordResetConfirmRequest(email.trim().lowercase(), code, newPassword),
+        )
     }
 
     // board360 nie wspiera samodzielnej rejestracji — konta zakłada panel web.

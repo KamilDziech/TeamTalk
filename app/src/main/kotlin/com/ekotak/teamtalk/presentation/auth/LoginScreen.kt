@@ -45,6 +45,7 @@ import com.ekotak.teamtalk.presentation.theme.ButtonShape
 @Composable
 fun LoginScreen(
     onNavigateToRegister: () -> Unit,
+    onNavigateToPasswordReset: (email: String) -> Unit,
     viewModel: AuthViewModel = hiltViewModel(),
 ) {
     val state by viewModel.loginState.collectAsState()
@@ -157,7 +158,11 @@ fun LoginScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+
+        TextButton(onClick = { onNavigateToPasswordReset(state.email.trim()) }) {
+            Text("Nie pamiętasz hasła?")
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
