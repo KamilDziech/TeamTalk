@@ -18,6 +18,7 @@ interface AuthRepository {
     suspend fun refreshSession(): Session
 
     /** Returns the currently authenticated user from the server. */
+    /** Odświeża też ustawienie „telefon służbowy / prywatny”. */
     suspend fun getCurrentUser(): User
 
     /** Emits the locally stored session; null when not authenticated. */

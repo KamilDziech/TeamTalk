@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
+import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.local.preferences.SimPreferences
 import com.ekotak.teamtalk.service.CallMonitorService
 import com.ekotak.teamtalk.worker.CallEndedWorker
@@ -16,6 +17,12 @@ class CallStateReceiver : BroadcastReceiver() {
 
         val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
         val prefs = context.getSharedPreferences("call_state_prefs", Context.MODE_PRIVATE)
+
+        // Telefon prywatny: rozmów nie śledzimy wcale.
+        if (!PhonePreferences.isCompany(context)) {
+            if (prefs.all.isNotEmpty()) prefs.edit().clear().apply()
+            return
+        }
 
         when (state) {
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {

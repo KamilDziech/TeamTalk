@@ -29,6 +29,8 @@ data class MobileUserDto(
     val role: String,
     val permissions: List<String> = emptyList(),
     val clientVisibility: String? = null,
+    /** Telefon służbowy; starszy serwer pola nie zna — wtedy traktujemy go jak prywatny. */
+    val companyPhone: Boolean = false,
 )
 
 /** Odpowiedź `POST /api/auth/mobile-login`. */

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.scanner.DeviceCallLogReader
 import com.ekotak.teamtalk.domain.model.CallDirection
 import com.ekotak.teamtalk.domain.repository.CallLogRepository
@@ -36,6 +37,7 @@ class PostCallNoteWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result {
+        if (!PhonePreferences.isCompany(applicationContext)) return Result.success()
         val callStartMs = inputData.getLong(KEY_CALL_START_MS, 0L)
         val phoneAccountId = inputData.getString(KEY_PHONE_ACCOUNT_ID)
         val call = deviceCallLogReader.readMostRecentCallSince(callStartMs, phoneAccountId)
