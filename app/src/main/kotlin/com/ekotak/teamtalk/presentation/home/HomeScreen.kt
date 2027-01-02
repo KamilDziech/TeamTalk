@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -43,18 +44,21 @@ import androidx.compose.ui.unit.dp
  * punktowo w badge'u ikony — bez gradientów i poświat).
  *
  * Bez nagłówka: pulpit nie ma paska „ekotak · Pulpit" ani podpisu „Wybierz moduł…"
- * (ustalenie 2026-09-07) — kafelki zaczynają się tuż pod paskiem statusu.
- * Dlatego Scaffold odhacza tu inset paska statusu sam (na innych ekranach robi to
- * AppTopBar, wpuszczając gradient pod pasek).
+ * (ustalenie 2026-09-07). Nad kafelkami jest tylko dzwonek powiadomień przy
+ * prawej krawędzi (ustalenie 2027-01-02); inset paska statusu odhacza AppTopBar.
  */
 @Composable
 fun HomeScreen(
     onOpenModule: (HomeModule) -> Unit,
+    onOpenRoute: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val permissions by viewModel.permissions.collectAsState()
     val modules = HOME_MODULES.filter { it.requiredPermission == null || it.requiredPermission in permissions }
     Scaffold(
+        // Pasek statusu odsunął już Scaffold nawigacji; bez tego odstęp liczy się dwa razy.
+        modifier = Modifier.consumeWindowInsets(WindowInsets.statusBars),
+        topBar = { HomeNotificationsBar(onOpenRoute = onOpenRoute) },
         contentWindowInsets = WindowInsets.statusBars,
     ) { padding ->
         LazyVerticalGrid(

@@ -330,6 +330,8 @@ private fun MainScreen(
                         }
                         navController.navigate(route)
                     },
+                    // Wpis pod dzwonkiem — te same trasy co z powiadomień.
+                    onOpenRoute = { route -> navController.navigate(route) { launchSingleTop = true } },
                 )
             }
 

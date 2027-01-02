@@ -92,7 +92,7 @@ class AppUpdateManager @Inject constructor(
     suspend fun check(): State {
         if (BuildConfig.DEBUG || session.token.first() == null) return _state.value
         try {
-            val result = api.checkAppUpdate(BuildConfig.VERSION_CODE)
+            val result = api.checkAppUpdate(BuildConfig.APP_VERSION_CODE)
             _state.update {
                 if (it.phase != Phase.IDLE) it
                 else it.copy(
@@ -116,8 +116,8 @@ class AppUpdateManager @Inject constructor(
             api.registerAppDevice(
                 AppDeviceRequest(
                     installId = installId(),
-                    versionCode = BuildConfig.VERSION_CODE,
-                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.APP_VERSION_CODE,
+                    versionName = BuildConfig.APP_VERSION_NAME,
                     model = "${Build.MANUFACTURER} ${Build.MODEL}".take(80),
                     androidSdk = Build.VERSION.SDK_INT,
                     fcmToken = token ?: PushTokens.current(context),
