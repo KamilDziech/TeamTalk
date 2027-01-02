@@ -8,6 +8,12 @@ interface AuthRepository {
     /** Authenticates with the server and persists the session locally. */
     suspend fun login(email: String, password: String): Session
 
+    /** Asks the server to e-mail a 6-digit password reset code. */
+    suspend fun requestPasswordReset(email: String)
+
+    /** Sets a new password using the e-mailed code. Does not log in. */
+    suspend fun confirmPasswordReset(email: String, code: String, newPassword: String)
+
     /** Registers a new account and persists the session locally. */
     suspend fun register(email: String, password: String, displayName: String): Session
 

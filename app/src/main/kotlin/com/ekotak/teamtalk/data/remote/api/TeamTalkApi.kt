@@ -17,6 +17,13 @@ interface TeamTalkApi {
     @POST("api/auth/mobile-login")
     suspend fun mobileLogin(@Body request: MobileLoginRequest): MobileLoginResponseDto
 
+    /** Wysyła kod do ustawienia nowego hasła; odpowiedź nie zdradza, czy konto istnieje. */
+    @POST("api/auth/password-reset/request")
+    suspend fun requestPasswordReset(@Body request: PasswordResetRequest)
+
+    @POST("api/auth/password-reset/confirm")
+    suspend fun confirmPasswordReset(@Body request: PasswordResetConfirmRequest)
+
     // ── Aktualizacja aplikacji ────────────────────────────────────────────────
 
     @GET("api/app-releases/check")

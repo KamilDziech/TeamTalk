@@ -25,6 +25,7 @@ import com.ekotak.teamtalk.presentation.meetings.MeetingDetailScreen
 import com.ekotak.teamtalk.presentation.meetings.MeetingFormScreen
 import com.ekotak.teamtalk.presentation.meetings.MeetingsListScreen
 import com.ekotak.teamtalk.presentation.auth.LoginScreen
+import com.ekotak.teamtalk.presentation.auth.PasswordResetScreen
 import com.ekotak.teamtalk.presentation.auth.RegisterScreen
 import com.ekotak.teamtalk.presentation.calllog.CallLogDetailScreen
 import com.ekotak.teamtalk.presentation.calllog.CallLogListScreen
@@ -142,7 +143,18 @@ fun TeamTalkNavGraph(
 
         navigation(startDestination = "auth/login", route = "auth") {
             composable("auth/login") {
-                LoginScreen(onNavigateToRegister = { navController.navigate("auth/register") })
+                LoginScreen(
+                    onNavigateToRegister = { navController.navigate("auth/register") },
+                    onNavigateToPasswordReset = { email ->
+                        navController.navigate("auth/password-reset?email=${Uri.encode(email)}")
+                    },
+                )
+            }
+            composable(
+                route = "auth/password-reset?email={email}",
+                arguments = listOf(navArgument("email") { defaultValue = "" }),
+            ) {
+                PasswordResetScreen(onNavigateToLogin = { navController.popBackStack() })
             }
             composable("auth/register") {
                 RegisterScreen(onNavigateToLogin = { navController.popBackStack() })
