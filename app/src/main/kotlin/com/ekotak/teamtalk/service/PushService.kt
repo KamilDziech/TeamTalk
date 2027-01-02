@@ -22,7 +22,7 @@ class PushService : FirebaseMessagingService() {
         if (data["type"] != "app_update" || BuildConfig.DEBUG) return
         // Push mógł czekać na zasięg, a wersja jest już wgrana.
         val versionCode = data["versionCode"]?.toIntOrNull() ?: return
-        if (versionCode <= BuildConfig.VERSION_CODE) return
+        if (versionCode <= BuildConfig.APP_VERSION_CODE) return
         notifications.showAppUpdateNotification(
             versionName = data["versionName"].orEmpty(),
             required = data["required"] == "true",

@@ -36,11 +36,15 @@ android {
 
         // board360 (VPS). Domyślnie środowisko testowe (dev); produkcja: https://ekotak.app
         // Nadpisz w local.properties kluczem API_BASE_URL.
-        buildConfigField("String", "API_BASE_URL", "\"${localProp("API_BASE_URL", "https://dev.185.193.112.175.sslip.io")}\"")
+        // `String.valueOf` i `parseInt` robią z pól zwykłe wartości, a nie stałe: stałe Kotlin
+        // wkleja w miejsce użycia i build przyrostowy zostawia tam stary adres albo numer.
+        buildConfigField("String", "API_BASE_URL", "String.valueOf(\"${localProp("API_BASE_URL", "https://dev.185.193.112.175.sslip.io")}\")")
+        buildConfigField("int", "APP_VERSION_CODE", "Integer.parseInt(\"$versionCode\")")
+        buildConfigField("String", "APP_VERSION_NAME", "String.valueOf(\"$versionName\")")
 
         // Firebase (push). Puste = aplikacja działa bez pusha.
         listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID").forEach {
-            buildConfigField("String", it, "\"${localProp(it, "")}\"")
+            buildConfigField("String", it, "String.valueOf(\"${localProp(it, "")}\")")
         }
     }
 

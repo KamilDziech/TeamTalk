@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import com.ekotak.teamtalk.MainActivity
-import com.ekotak.teamtalk.data.local.preferences.CallRecordingPreferences
 import com.ekotak.teamtalk.data.local.preferences.PhonePreferences
 import com.ekotak.teamtalk.data.notification.NotificationHelper
 import com.ekotak.teamtalk.data.scanner.DeviceCallLogReader
@@ -138,7 +137,6 @@ class PostCallHandler @Inject constructor(
         direction: CallDirection,
         simSlot: Int?,
     ) {
-        if (!CallRecordingPreferences.isEnabled(context)) return
         if (direction == CallDirection.MISSED) return
         if (durationSec != null && durationSec < CallRecordingUploadWorker.MIN_CALL_SEC) return
         CallRecordingUploadWorker.enqueue(

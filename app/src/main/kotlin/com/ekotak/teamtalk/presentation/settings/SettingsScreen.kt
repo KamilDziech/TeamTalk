@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import com.ekotak.teamtalk.presentation.components.AppTopBar
@@ -47,7 +46,6 @@ fun SettingsScreen(
     val simCards by settingsVm.simCards.collectAsState()
     val companyPhone by settingsVm.companyPhone.collectAsState()
     val monitoredSubId by settingsVm.monitoredSubId.collectAsState()
-    val recordingUploadEnabled by settingsVm.recordingUploadEnabled.collectAsState()
     val availableVersion by settingsVm.availableVersion.collectAsState()
 
     Scaffold(
@@ -89,7 +87,7 @@ fun SettingsScreen(
             HorizontalDivider()
 
             // ── SIM section ──────────────────────────────────────────────────
-            if (companyPhone && simCards.isNotEmpty()) {
+            if (companyPhone && simCards.size > 1) {
                 SectionHeader("Karta SIM do monitorowania")
                 Row(
                     modifier = Modifier
@@ -134,30 +132,13 @@ fun SettingsScreen(
             // ── Call recordings section ──────────────────────────────────────
             SectionHeader("Nagrania rozmów")
             if (companyPhone) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Transkrypcja i streszczenie",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Text(
-                            text = "Po rozmowie z karty SIM wybranej wyżej aplikacja wysyła nagranie " +
-                                "na serwer firmy, który zamienia je na tekst i streszcza.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = recordingUploadEnabled,
-                        onCheckedChange = settingsVm::setRecordingUploadEnabled,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                }
+                Text(
+                    text = "Telefon służbowy. Po rozmowie aplikacja wysyła nagranie na serwer firmy, " +
+                        "który zamienia je na tekst i streszcza. Ustawia to administrator " +
+                        "w panelu, w module Zespół.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
                 Text(
                     text = "Samo nagrywanie włącza się w aplikacji Telefon: ⋮ → Ustawienia → " +
                         "Nagrywaj połączenia → Automatycznie nagrywaj połączenia.",
